@@ -180,7 +180,7 @@ int verifyDescriptorHeap (
 	add_cref<VkPhysicalDeviceDescriptorHeapPropertiesEXT> dhp,
 	add_cref<std::string>								label,
 	ZBuffer												heapBuffer,
-	add_cref<DescriptorHeapMappings>					mappings,
+	ZDescriptorHeapMappings								mappings,
 	add_cref<std::vector<HeapResource>>					resources)
 {
 	add_cref<ZDeviceInterface> di = canvas.device.getInterface();
@@ -196,8 +196,10 @@ int verifyDescriptorHeap (
 	const VkDeviceSize heapSize		= bufferGetSize(heapBuffer);
 	const VkDeviceSize heapAddress	= bufferGetAddress(heapBuffer);
 
-	VkDeviceSize minExpected = ROUNDUP(dhp.minResourceHeapReservedRange, std::max<VkDeviceSize>(dhp.resourceHeapAlignment, 1u));
-	for (size_t i = 0u; i < resources.size(); ++i)
+    VkDeviceSize minExpected = ROUNDUP(dhp.minResourceHeapReservedRange,
+                                       std::max<VkDeviceSize>(dhp.resourceHeapAlignment, 1u));
+	ASSERTMSG(mappings.getMappingCount() >= resources.size(), "???");
+	for (uint32_t i = 0u; i < resources.size(); ++i)
 		minExpected = std::max(minExpected,
 			heapSlotOffsetOf(mappings[i], static_cast<uint32_t>(i)) + heapDescriptorSizeOf(dhp, resources[i].type));
 
@@ -215,7 +217,7 @@ int verifyDescriptorHeap (
 		errors += 1;
 	}
 
-	for (size_t i = 0u; i < resources.size(); ++i)
+	for (uint32_t i = 0u; i < resources.size(); ++i)
 	{
 		add_cref<HeapResource>	res			= resources[i];
 		const VkDeviceSize		descSize	= heapDescriptorSizeOf(dhp, res.type);
@@ -279,9 +281,10 @@ int runImageHeapTest (add_ref<Canvas> canvas, add_cref<VkPhysicalDeviceDescripto
 	LayoutManager imgLm(canvas.device);
 	imgLm.addBinding(view, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_IMAGE_LAYOUT_GENERAL);
 
-	const DescriptorHeapMappings mappings =
+	const ZDescriptorHeapMappings mappings =
 		imgLm.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_CONSTANT_OFFSET_EXT);
-	ZBuffer heapBuffer = imgLm.createDescriptorHeap(mappings);
+	UNREF(mappings);
+	ZBuffer heapBuffer = imgLm.createDescriptorHeap(/*mappings*/);
 
 	const std::vector<HeapResource> resources
 	{
@@ -321,9 +324,10 @@ TriLogicInt runTests (add_ref<Canvas> canvas, add_cref<Params> params)
 	LayoutManager			lmA			(canvas.device);
 	lmA.addBinding(inBuffer,  VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 	lmA.addBinding(outBuffer, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-	const DescriptorHeapMappings mappingsA =
+	const ZDescriptorHeapMappings mappingsA =
 		lmA.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_PUSH_INDEX_EXT);
-	ZBuffer					heapA		= lmA.createDescriptorHeap(mappingsA);
+	UNREF(mappingsA);
+	ZBuffer					heapA		= lmA.createDescriptorHeap(/*mappingsA*/);
 
 	// Storage image written by phase 2 through the heap, then sampled by phase 3.
 	ZImage					stoImage	= createImage(canvas.device, VK_FORMAT_R32_UINT, VK_IMAGE_TYPE_2D, 8u, 8u,
@@ -334,9 +338,10 @@ TriLogicInt runTests (add_ref<Canvas> canvas, add_cref<Params> params)
 	LayoutManager			lmB			(canvas.device);
 	lmB.addBinding(outBuffer, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 	lmB.addBinding(stoView,   VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_IMAGE_LAYOUT_GENERAL);
-	const DescriptorHeapMappings mappingsB =
+	const ZDescriptorHeapMappings mappingsB =
 		lmB.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_CONSTANT_OFFSET_EXT);
-	ZBuffer					heapB		= lmB.createDescriptorHeap(mappingsB);
+	UNREF(mappingsB);
+	ZBuffer					heapB		= lmB.createDescriptorHeap(/*mappingsB*/);
 
 	int errors = 0;
 

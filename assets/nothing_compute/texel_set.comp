@@ -1,0 +1,107 @@
+#version 450
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_samplerless_texture_functions : require
+layout(constant_id = 0) const uint LANES = 32;
+layout(local_size_x_id = 0) in;
+layout(binding = 0) buffer SummaryBuffer { uint data[LANES]; } summaryBuffer;
+layout(binding = 1) buffer ArrayBuffer1 { uvec4 data[LANES]; } buffers1[LANES];
+layout(binding = 2, rg32ui) uniform uimageBuffer img_standalone;
+layout(binding = 3) buffer ArrayBuffer2 { uvec4 data[LANES]; } buffers2[LANES];
+layout(binding = 4) uniform utextureBuffer tex_array[LANES]; // rgb32ui
+layout(binding = 5) buffer ArrayBuffer3 { uvec4 data[LANES]; } buffers3[LANES];
+layout(binding = 6, rg32ui) uniform uimageBuffer img_array[LANES];
+layout(binding = 7) uniform utextureBuffer tex_standalone; // rgb32ui
+layout(binding = 8) buffer ArrayBuffer4 { uvec4 data[LANES]; } buffers4[LANES];
+void main()
+{
+    const int lane = int(nonuniformEXT(gl_LocalInvocationID.x));
+	/*
+	if (lane == 0) {
+		summaryBuffer.data[0] = LANES;
+		if (LANES >= 2) {
+			summaryBuffer.data[1] = buffers1[1].data.length();
+		}
+		if (LANES >= 3) {
+			summaryBuffer.data[2] = buffers2[2].data.length();
+		}
+		if (LANES >= 4) {
+			summaryBuffer.data[3] = buffers3[3].data.length();
+		}
+		if (LANES >= 5) {
+			summaryBuffer.data[4] = buffers4[4].data.length();
+		}
+		if (LANES >= 6) {
+			summaryBuffer.data[5] = uint(textureSize(tex_standalone));
+		}
+		if (LANES >= 7) {
+			summaryBuffer.data[6] = textureSize(tex_array[6]);
+		}
+		if (LANES >= 8) {
+			summaryBuffer.data[7] = imageSize(img_standalone);
+		}
+		if (LANES >= 9) {
+			summaryBuffer.data[8] = imageSize(img_array[8]);
+		}
+		if (LANES >= 10) {
+			summaryBuffer.data[9] = summaryBuffer.data.length();
+		}
+	}
+	*/
+
+	for (uint k = 0; k < gl_WorkGroupSize.x; ++k) {
+		buffers1[lane].data[k] = uvec4(lane+1, k+1, 0, 0);
+	}
+	
+	uvec2 zx_standalone = texelFetch(tex_standalone, lane).zx;
+	for (uint k = 0; k < gl_WorkGroupSize.x; ++k) {
+		uvec4 b1 = buffers1[lane].data[k];
+		buffers1[lane].data[k] = uvec4(b1.xy, zx_standalone);
+	}
+
+	summaryBuffer.data[1] = buffers2[0].data[0].x;
+	summaryBuffer.data[2] = buffers2[1].data[1].x;
+
+	/*
+    uint x = texelFetch(tex, id).x;
+    vec2 yz = texelFetch(tex, id).yz;
+    outputBuffer.data[id] = x;
+
+    imageStore(img, id, uvec4(yz, 11, 13));
+
+	for (int index = 0; index < gl_WorkGroupSize.x; ++index)
+		arrayBuffers2[id].data[index] = uvec4(id, index, 123, 234);
+
+    uvec2 xz = texelFetch(texs[id], id).xz;
+    imageStore(imgs[32 - id - 1], id, uvec4(123,234, 15, 17));
+	*/
+}
+
+/*
+#version 460
+
+// 1. Texel Buffer z danymi zmiennoprzecinkowymi lub znormalizowanymi (np. VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM)
+layout(set = 0, binding = 0) uniform samplerBuffer u_floatTexelBuffer;
+
+// 2. Texel Buffer z danymi bez znaku (np. VK_FORMAT_R32_UINT)
+layout(set = 0, binding = 1) uniform usamplerBuffer u_uintTexelBuffer;
+
+// 3. Texel Buffer z danymi ze znakiem (np. VK_FORMAT_R16G16_SINT)
+layout(set = 0, binding = 2) uniform isamplerBuffer u_intTexelBuffer;
+
+// (Opcjonalnie) Storage Texel Buffer - gdy chcesz TEŻ PISAĆ do bufora z poziomu shadera (imageBuffer)
+layout(set = 0, binding = 3, r32f) uniform writeonly imageBuffer u_storageTexelBuffer;
+
+void main()
+{
+    int texelIndex = 42;
+
+    // Odczyt z Texel Bufora robisz przez texelFetch:
+    vec4 floatData = texelFetch(u_floatTexelBuffer, texelIndex);
+    uvec4 uintData = texelFetch(u_uintTexelBuffer, texelIndex);
+    ivec4 intData  = texelFetch(u_intTexelBuffer, texelIndex);
+
+    // Zapis do Storage Texel Bufora (jeśli używasz imageBuffer):
+    imageStore(u_storageTexelBuffer, texelIndex, vec4(1.0, 0.0, 0.0, 1.0));
+}
+*/
+

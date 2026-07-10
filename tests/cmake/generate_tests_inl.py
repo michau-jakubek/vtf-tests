@@ -27,7 +27,7 @@ def main():
         return
 
     vtf_as_dll = sys.argv[1]
-    output_dir = sys.argv[2]
+    output_file = sys.argv[2]
     input_files = sys.argv[3].split()
 
     enum_entries = []
@@ -58,17 +58,15 @@ enum TestIdentifier {
 
     new_content += "};\n"
 
-    output_path = os.path.join(output_dir, "allTests.inl")
-
     current_content = ""
-    if os.path.exists(output_path):
-        with open(output_path, "r", encoding="utf-8") as current_file:
+    if os.path.exists(output_file):
+        with open(output_file, "r", encoding="utf-8") as current_file:
             current_content = current_file.read()
         
     if current_content != new_content:
-       with open(output_path, "w", encoding="utf-8") as inl_file:
+       with open(output_file, "w", encoding="utf-8") as inl_file:
            inl_file.write(new_content)
-       print(f"[generate_test_inl.py] Updated {output_path}")
+       print(f"[generate_test_inl.py] Updated {output_file}")
 
 if __name__ == "__main__":
     main()

@@ -83,6 +83,9 @@ TriLogicInt prepareTests (const TestRecord& record, add_ref<CommandLine> cmdLine
 			caps.addExtension(VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME);
 			caps.addExtension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
 			caps.addExtension(VK_KHR_MAINTENANCE3_EXTENSION_NAME);
+
+            // if VkPipelineCreateFlags2CreateInfo in pNext then VK_KHR_maintenance5 must be enabled
+            caps.addExtension(VK_KHR_MAINTENANCE_5_EXTENSION_NAME).checkSupported();
 		}
 	};
 

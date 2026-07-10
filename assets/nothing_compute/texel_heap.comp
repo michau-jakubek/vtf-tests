@@ -1,0 +1,99 @@
+#version 460
+#extension GL_EXT_descriptor_heap : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_samplerless_texture_functions : require
+//#extension GL_EXT_structured_descriptor_heap : require
+layout(constant_id = 0) const uint LANES = 1;
+layout(local_size_x_id = 0) in;
+
+// layout(binding = 0) buffer SummaryBuffer { uint data[LANES]; } summaryBuffer;
+layout(descriptor_heap) buffer SummaryBuffer { uint data[]; } summaryBuffer[];
+
+// layout(binding = 1) buffer ArrayBuffer1 { uvec4 data[LANES]; } buffers1[LANES];
+layout(descriptor_heap) buffer ArrayBuffer1 { uvec4 data[]; } buffers1[];
+
+//layout(binding = 2, rg32ui) uniform uimageBuffer img_standalone;
+layout(descriptor_heap, rg32ui) uniform uimageBuffer img_standalone[];
+
+//layout(binding = 3) buffer ArrayBuffer2 { uvec4 data[LANES]; } buffers2[LANES];
+layout(descriptor_heap) buffer ArrayBuffer2 { uvec4 data[]; } buffers2[];
+
+//layout(binding = 4) uniform utextureBuffer tex_array[LANES]; // rgb32ui
+layout(descriptor_heap) uniform utextureBuffer tex_array[];
+
+//layout(binding = 5) buffer ArrayBuffer3 { uvec4 data[LANES]; } buffers3[LANES];
+layout(descriptor_heap) buffer ArrayBuffer3 { uvec4 data[]; } buffers3[];
+
+//layout(binding = 6, rg32ui) uniform uimageBuffer img_array[LANES];
+layout(descriptor_heap, rg32ui) uniform uimageBuffer img_array[];
+
+//layout(binding = 7) uniform utextureBuffer tex_standalone; // rgb32ui
+layout(descriptor_heap) uniform utextureBuffer tex_standalone[];
+
+//layout(binding = 8) buffer ArrayBuffer4 { uvec4 data[LANES]; } buffers4[LANES];
+layout(descriptor_heap) buffer ArrayBuffer4 { uvec4 data[]; } buffers4[];
+
+layout(push_constant) uniform Bindings {
+    uint tlas1;
+	uint summaryBuffer;
+    uint tex_standalone;
+    uint img_standalone;
+    uint tex_array;
+    uint img_array;
+    uint buffers1;
+    uint buffers2;
+    uint buffers3;
+    uint buffers4;
+    uint tlas2;
+    uint tlases;
+} bindings;
+void main()
+{ee
+    const int lane = int(gl_LocalInvocationID.x);
+	/*
+	switch (lane) {
+		case 10:
+			summaryBuffer[bindings.summaryBuffer].data[10] = 999;
+		case 9:
+			summaryBuffer[bindings.summaryBuffer].data[9] = bindings.buffers4;
+		case 8:
+			summaryBuffer[bindings.summaryBuffer].data[8] = bindings.buffers3;
+		case 7:
+			summaryBuffer[bindings.summaryBuffer].data[7] = bindings.buffers2;
+		case 6:
+			summaryBuffer[bindings.summaryBuffer].data[6] = bindings.buffers1;
+		case 5:
+			summaryBuffer[bindings.summaryBuffer].data[5] = bindings.img_array;
+		case 4:
+			summaryBuffer[bindings.summaryBuffer].data[4] = bindings.tex_array;
+		case 3:
+			summaryBuffer[bindings.summaryBuffer].data[3] = bindings.img_standalone;
+		case 2:
+			summaryBuffer[bindings.summaryBuffer].data[2] = bindings.tex_standalone;
+		case 1:
+			summaryBuffer[bindings.summaryBuffer].data[1] = bindings.summaryBuffer;
+		default:
+			atomicAdd(summaryBuffer[bindings.summaryBuffer].data[0], 1);
+	}
+	*/
+
+	for (uint k = 0; k < gl_WorkGroupSize.x; ++k) {
+		buffers1[bindings.buffers1 + lane].data[k] = uvec4(lane+1, k+1, 0, 0);
+	}
+
+	uvec2 zx_standalone = texelFetch(tex_standalone[bindings.tex_standalone], lane).zx;
+	for (uint k = 0; k < gl_WorkGroupSize.x; ++k) {
+		uvec4 b1 = buffers1[bindings.buffers1 + lane].data[k];
+		buffers1[bindings.buffers1 + lane].data[k] = uvec4(b1.xy, zx_standalone);
+	}
+
+	////////////////////////////
+
+	summaryBuffer[bindings.summaryBuffer].data[1] = buffers2[bindings.buffers2 + 0].data[0].x + 1000;
+	summaryBuffer[bindings.summaryBuffer].data[2] = buffers2[bindings.buffers2 + 1].data[1].x + 1000;
+
+	summaryBuffer[bindings.summaryBuffer].data[3] = buffers2[bindings.buffers3 + 0].data[0].x + 1000;
+	summaryBuffer[bindings.summaryBuffer].data[4] = buffers2[bindings.buffers3 + 1].data[1].x + 1000;
+	
+}
+

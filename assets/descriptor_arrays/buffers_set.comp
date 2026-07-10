@@ -1,0 +1,45 @@
+#version 450
+#extension GL_EXT_nonuniform_qualifier : require
+
+// cmdDispatch(gl_NumWorkGroups) -> gl_WorkGroupID in 0,1,...,gl_NumWorkGroups-1;
+// layout(gl_WorkGroupSize = local_size_*) -> gl_LocalInvocationID in 0,1,...,gl_WorkGroupSize-1;
+// gl_GlobalInvocationID = gl_WorkGroupID * gl_WorkGroupSize + gl_LocalInvocationID;
+// gl_LocalInvocationIndex =
+//          gl_LocalInvocationID.z * gl_WorkGroupSize.x * gl_WorkGroupSize.y +
+//          gl_LocalInvocationID.y * gl_WorkGroupSize.x + 
+//          gl_LocalInvocationID.x;
+
+#define WG_X_SIZE_IDX 100
+layout(constant_id = WG_X_SIZE_IDX) const uint WG_X_SIZE = 1;
+layout(constant_id = 200) const uint DATA_SIZE = 1;
+layout(constant_id = 300) const uint BUFFER_COUNT = 1;
+layout(push_constant) uniform PC {
+    uint direction;
+    uint dataElemCount;
+} pc;
+layout(local_size_x_id = WG_X_SIZE_IDX, local_size_y = 1, local_size_z = 1) in;
+layout(binding = 0) buffer Stat { uint data[16]; } stat;
+layout(binding = 1) buffer Data0 { uint data[DATA_SIZE]; } data0[BUFFER_COUNT];
+layout(binding = 2) buffer Data1 { uint data[DATA_SIZE]; } data1[BUFFER_COUNT];
+void main()
+{
+    const uint wgid = nonuniformEXT(gl_WorkGroupID.x);
+
+    for (uint i = gl_LocalInvocationID.x; i < pc.dataElemCount; i += gl_WorkGroupSize.x)
+    {
+        if (pc.direction == 0u) {
+            data1[wgid].data[i] = data0[wgid].data[i] + 1u;
+        }
+        else {
+            data0[wgid].data[i] = data1[wgid].data[i] + 1u;
+        }
+    }
+    stat.data[0] = WG_X_SIZE;
+    stat.data[1] = WG_X_SIZE_IDX;
+    stat.data[2] = DATA_SIZE;
+    stat.data[3] = BUFFER_COUNT;
+}
+
+
+
+

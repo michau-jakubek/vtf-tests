@@ -633,6 +633,7 @@ TriLogicInt runTests(Canvas& cs, add_cref<Params> params)
 	{
 		UNREF(totalTime), UNREF(bestFPS), UNREF(worstFPS);
 		std::cout << caretBack << "FPS: " << fps;
+        std::cout.flush();
 	});
 
 	auto stableRedrawCall = [&](float, float, float, float)

@@ -187,9 +187,10 @@ bool runConfig(add_ref<VulkanContext> ctx, add_cref<Params> params, add_cref<Con
 	const uint32_t	outputBinding	= lm.addBinding(outputBuffer, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 	ZDescriptorSetLayout	dsLayout		= lm.createDescriptorSetLayout();
 	ZPipelineLayout			pipelineLayout	= lm.createPipelineLayout({ dsLayout });
-	ZPipeline				rtPipeline		= createRayTracingPipeline(pipelineLayout, rtShaders,
+	ZPipeline				rtPipeline		= createRayTracingPipeline(rtShaders,
+										pipelineLayout,
 										rtdetails::PipelineShaderGroupOrder::Default,
-										rtdetails::RTPipelineCreateFlags{ VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT });
+										ZPipelineCreateFlags(VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT));
 
 	lm.writeBinding(originsBinding, origins);
 

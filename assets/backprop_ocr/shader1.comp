@@ -1,0 +1,31 @@
+#version 450
+
+layout(std430, binding = 0) readonly buffer InputBuffer { float inputs[]; };
+layout(std430, binding = 1) readonly buffer WeightBuffer { float weights[]; }; // spłaszczona macierz
+layout(std430, binding = 2) readonly buffer BiasBuffer { float biases[]; };
+layout(std430, binding = 3) writeonly buffer OutputBuffer { float outputs[]; };
+
+// Przekazujemy dynamicznie przez Push Constants rozmiary warstwy
+layout(push_constant) uniform Params {
+    uint num_inputs;
+    uint num_outputs;
+} params;
+
+layout(local_size_x = 64) in; // Każdy wątek GPU liczy jeden neuron wyjściowy
+
+void main() {
+    uint gID = gl_GlobalInvocationID.x;
+    if (gID >= params.num_outputs) return;
+
+    float sum = biases[gID];
+    
+    // Mnożenie wektora przez kolumnę macierzy wag
+    for(uint i = 0; i < params.num_inputs; ++i)
+    {
+        uint weightIdx = i * params.num_outputs + gID;
+        sum += inputs[i] * weights[weightIdx];
+    }
+
+    // Funkcja aktywacji ReLU (najprostsza dla dziecka)
+    outputs[gID] = max(0.0, sum);
+}

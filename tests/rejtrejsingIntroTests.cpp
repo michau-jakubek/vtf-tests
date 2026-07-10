@@ -334,7 +334,7 @@ TriLogicInt runTest (add_ref<Canvas> ctx, add_cref<Params> params)
     ZPipelineLayout			pipelineLayout  = lm.createPipelineLayout({ dsLayout }, ZPushRange<PC>(VK_SHADER_STAGE_ALL));
     //ZPipeline				cPipeline       = createComputePipeline(shader, pipelineLayout);
     const auto              order           = rtdetails::PipelineShaderGroupOrder::fromInt(params.pipelineShaderGroupOrder);
-    ZPipeline               rtPipeline      = createRayTracingPipeline(pipelineLayout, rtShaders, order);
+    ZPipeline               rtPipeline      = createRayTracingPipeline(rtShaders, pipelineLayout, order);
 
     const VkFormat				format      = ctx.surfaceFormat;
     const VkClearValue			clearColor  { { { 0.5f, 0.5f, 0.5f, 0.5f } } };
