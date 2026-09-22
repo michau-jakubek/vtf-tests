@@ -94,6 +94,8 @@ set(tests_files
 	descriptorArraysTests.hpp
 	backpropOCRTests.cpp
 	backpropOCRTests.hpp
+    accelerationStructHeapTests.cpp
+    accelerationStructHeapTests.hpp
     )
 
 set(tests_libs

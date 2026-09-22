@@ -281,8 +281,7 @@ int runImageHeapTest (add_ref<Canvas> canvas, add_cref<VkPhysicalDeviceDescripto
 	LayoutManager imgLm(canvas.device);
 	imgLm.addBinding(view, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_IMAGE_LAYOUT_GENERAL);
 
-	const ZDescriptorHeapMappings mappings =
-		imgLm.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_CONSTANT_OFFSET_EXT);
+    const ZDescriptorHeapMappings mappings = imgLm.getDescriptorHeapMappings();
 	UNREF(mappings);
 	ZBuffer heapBuffer = imgLm.createDescriptorHeap(/*mappings*/);
 
@@ -324,8 +323,7 @@ TriLogicInt runTests (add_ref<Canvas> canvas, add_cref<Params> params)
 	LayoutManager			lmA			(canvas.device);
 	lmA.addBinding(inBuffer,  VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 	lmA.addBinding(outBuffer, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-	const ZDescriptorHeapMappings mappingsA =
-		lmA.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_PUSH_INDEX_EXT);
+    const ZDescriptorHeapMappings mappingsA = lmA.getDescriptorHeapMappings();
 	UNREF(mappingsA);
 	ZBuffer					heapA		= lmA.createDescriptorHeap(/*mappingsA*/);
 
@@ -338,8 +336,7 @@ TriLogicInt runTests (add_ref<Canvas> canvas, add_cref<Params> params)
 	LayoutManager			lmB			(canvas.device);
 	lmB.addBinding(outBuffer, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 	lmB.addBinding(stoView,   VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_IMAGE_LAYOUT_GENERAL);
-	const ZDescriptorHeapMappings mappingsB =
-		lmB.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_CONSTANT_OFFSET_EXT);
+    const ZDescriptorHeapMappings mappingsB = lmB.getDescriptorHeapMappings();
 	UNREF(mappingsB);
 	ZBuffer					heapB		= lmB.createDescriptorHeap(/*mappingsB*/);
 

@@ -1,0 +1,58 @@
+
+#version 460
+#extension GL_EXT_descriptor_heap: require
+#extension GL_EXT_nonuniform_qualifier: require
+#extension GL_EXT_ray_tracing : require
+#extension GL_EXT_shader_explicit_arithmetic_types : require
+#extension GL_EXT_scalar_block_layout : require
+
+layout(constant_id = 0) const uint LANES = 32;
+
+layout(binding=0) uniform accelerationStructureEXT tlas1[];
+layout(descriptor_heap) buffer Tlas1_Data { uint data[]; } tlas1_data[];
+
+layout(location = 0) rayPayloadEXT uint hitValue;
+
+layout(push_constant) uniform Bindings {
+    uint tlas1;
+	uint tlas1_dataIn;
+	uint tlas1_dataOut;
+} bindings;
+const uint UINT32_MAX = 4294967295;
+
+accelerationStructureEXT getAS()
+{
+	//return tlas1[bindings.tlas1];
+	return tlas1[0];
+}
+
+void main()
+{
+    const uint idx = gl_LaunchIDEXT.x;
+    hitValue = 0xffffffffu;
+    vec3 origin = vec3(float(idx) + 0.25, 0.25, 0.0);
+
+    traceRayEXT(getAS(), gl_RayFlagsOpaqueEXT, 0xFFu, 0u, 0u, 0u, origin, 0.0,
+                vec3(0.0, 0.0, 1.0), 100.0, 0);
+
+    tlas1_data[bindings.tlas1_dataOut].data[idx] = hitValue;
+
+    /*
+	if (idx == 0)
+	{
+		tlas1_data[bindings.tlas1_data].data[ LANES + 0] = bindings.summaryBuffer;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 1] = bindings.tex_standalone;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 2] = bindings.img_standalone;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 3] = bindings.tex_array;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 4] = bindings.img_array;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 5] = bindings.buffers1;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 6] = bindings.buffers2;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 7] = bindings.buffers3;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 8] = bindings.buffers4;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 9] = bindings.tlas1;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 10] = bindings.tlas1_data;
+		tlas1_data[bindings.tlas1_data].data[ LANES + 11] = bindings.tlases;
+	}
+    */
+}
+

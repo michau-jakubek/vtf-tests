@@ -11,6 +11,7 @@
 #include <numeric>
 #include "demangle.hpp"
 #include "vtfCommandLine.hpp"
+#include "vtfIotaUtils.hpp"
 
 #ifdef VTF_LIBS_VERSION_ENABLED
 #include "vtf_libs_version.hpp"
@@ -251,7 +252,6 @@ struct Bindings
         }
         HeapBindings(add_cref<Bindings> parent) : bindings(parent) {}
         void print(add_cptr<char> header, add_ref<std::ostream> str) const;
-        void assignOffsets(add_cref<std::vector<uint32_t>> offsets);
 
         struct Offsets
         {
@@ -349,11 +349,6 @@ Bindings::HeapBindings Bindings::getHeapBindings (LayoutManager& lm) const
         */
 
     return bindings;
-}
-
-void Bindings::HeapBindings::assignOffsets(add_cref<std::vector<uint32_t>> offsets)
-{
-    ASSERTMSG(offsets.size() == fieldCount, "???");
 }
 
 void Bindings::HeapBindings::print(add_cptr<char> header, add_ref<std::ostream> str) const
@@ -480,35 +475,6 @@ Bindings buildDescriptors(
     return b;
 }
 
-template<class V, size_t N> void iotav(std::vector<VecX<V,N>>& vv, uint32_t seed, uint32_t step = 1)
-{
-    for (add_ref<VecX<V,N>> v : vv)
-        for (add_ref<V> u : v)
-        {
-            u = seed;
-            seed += step;
-        }
-}
-
-template<class V, size_t N> void iotav(std::vector<VecX<V, N>>& vv, VecX<V, N> seed,
-    uint32_t step = 1, uint32_t incrementElement = 0)
-{
-    for (add_ref<VecX<V,N>> u : vv)
-    {
-        u = seed;
-        seed[incrementElement] += step;
-    }
-}
-
-template<class Y> void iotav(std::vector<Y>& v, uint32_t seed, uint32_t step = 1)
-{
-    for (add_ref<Y> y : v)
-    {
-        y = seed;
-        seed += step;
-    }
-}
-
 void populateDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, uint32_t lanes,
     ZTopAccelerationStructure tlas = {})
 {
@@ -607,8 +573,8 @@ template<class CntA, class CntB> size_t compareData(const CntA& a, const CntB& b
     return std::min(a.size(), b.size());
 }
 
-template<class CntA, class CntB, class CmpAAA> size_t
-compareData(const std::vector<CntA>& a, const std::vector<CntB>& b, CmpAAA&& cmp)
+template<class CntA, class CntB, class Comparer> size_t
+compareData(const std::vector<CntA>& a, const std::vector<CntB>& b, Comparer && cmp)
 {
     if (a.size() != b.size())
         return std::min(a.size(), b.size());
@@ -822,19 +788,10 @@ TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> p
     {
         OneShotCommandBuffer cmd(cmdPool);
 
+        commandBufferBindPipeline(cmd, pipeline);
         commandBufferPushConstants(cmd, pipelineLayout, bindings);
-
-        if (params.raytracing)
-        {
-            commandBufferBindPipeline(cmd, pipeline);
-            commandBufferBuildAccelerationStructure(cmd, top, BLAS(btm), {/*otherInstances*/}, true);
-            commandBufferTraceRays(cmd, *sbt0, lanes, 1);
-        }
-        else
-        {          
-            commandBufferBindPipeline(cmd, pipeline);
-            commandBufferDispatch(cmd);
-        }
+        commandBufferBuildAccelerationStructure(cmd, top, BLAS(btm), {/*otherInstances*/}, true);
+        commandBufferTraceRays(cmd, *sbt0, lanes, 1);
     }
 
     int result = compareDescriptors(lm, bindings, params);
@@ -887,8 +844,7 @@ TriLogicInt runDescriptorHeapTest (add_ref<VulkanContext> ctx, add_cref<Params> 
     const Bindings          bindings        = buildDescriptors(params, lm, tlas, lanes, stage, true);
 
     ZSpecEntry<uint32_t>    LANES           (lanes);
-    const ZDescriptorHeapMappings mappings  =
-        lm.getDescriptorHeapMappings(0u, VK_DESCRIPTOR_MAPPING_SOURCE_HEAP_WITH_CONSTANT_OFFSET_EXT);
+    const ZDescriptorHeapMappings mappings  = lm.getDescriptorHeapMappings();
     ZBuffer					heap		    = lm.createDescriptorHeap();
     const ZDistType<Flags2, VkPipelineCreateFlags2> flags = VK_PIPELINE_CREATE_2_DESCRIPTOR_HEAP_BIT_EXT;
     ZPipeline				pipeline        = 
