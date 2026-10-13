@@ -96,6 +96,12 @@ set(tests_files
 	backpropOCRTests.hpp
     accelerationStructHeapTests.cpp
     accelerationStructHeapTests.hpp
+	multiGemmTests.cpp
+	multiGemmTests.hpp
+    heapMappingsTests.cpp
+    heapMappingsTests.hpp
+	lodTests.cpp
+	lodTests.hpp
     )
 
 set(tests_libs
@@ -106,6 +112,10 @@ set(tests_libs
 	driver)
 
 add_definitions(-DASSETS_PATH="${ASSETS_PATH}")
+
+if (SELF_TESTS)
+	add_definitions(-DSELF_TESTS=1)
+endif()
 
 add_library(tests STATIC ${tests_files})
 target_include_directories(tests

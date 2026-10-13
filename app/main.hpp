@@ -3,7 +3,7 @@
 
 #include "vtfVkUtils.hpp"
 
-constexpr vtf::Version CurrentVtfVersion(1, 5, 2, 2);
+constexpr vtf::Version CurrentVtfVersion(1, 5, 3, 1);
 
 // 2024-04-10, 1.1.0.0, "Add versioning"
 // 2024-04-15, 1.1.1.0, "Some fixes in int_compute test."
@@ -61,6 +61,6 @@ constexpr vtf::Version CurrentVtfVersion(1, 5, 2, 2);
 // 2926-06-11, 1.5.1.0,  "Spit VTF into vtf-libs and vtf-app"
 // 2026-07-09, 1.5.2.1,  "Add Ray Tracing Micromap Tests"
 // 2026-07-09, 1.5.2.2,  "Fix generate_all_tests_inl cmake function"
-//
+// 2026-12-08, 1.5.3.1,  "Add Descriptor Heap"
 
 #endif  // __MAIN_HPP_INCLUDED__

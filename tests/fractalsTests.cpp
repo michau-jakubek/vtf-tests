@@ -184,9 +184,9 @@ struct UserInput_
 		, animationTicks	(0)
 	{
 	}
-	virtual void reset (add_cref<Swapchain>) = 0;
-	virtual void updateDim (add_cref<Swapchain>) = 0;
-	virtual void setup (add_cref<Swapchain>, add_cref<TestConfig>) = 0;
+	virtual void reset (add_cref<Canvas>) = 0;
+	virtual void updateDim (add_cref<Canvas>) = 0;
+	virtual void setup (add_cref<Canvas>, add_cref<TestConfig>) = 0;
 };
 
 template<class Float>
@@ -194,7 +194,7 @@ struct UserInput : UserInput_
 {
 	PushConstant<Float>	pc;
 	UserInput() : pc() {}
-	virtual void setup (add_cref<Swapchain> swapchain, add_cref<TestConfig> config) override
+	virtual void setup (add_cref<Canvas> swapchain, add_cref<TestConfig> config) override
 	{
 		reset(swapchain);
 		pc.xSeed = config.seed.x();
@@ -203,22 +203,22 @@ struct UserInput : UserInput_
 		pc.iterCount = config.iters;
 		iterationCount = config.iters;
 	}
-	virtual void reset (add_cref<Swapchain> swapchain) override
+	virtual void reset (add_cref<Canvas> canvas) override
 	{
 		pc.iterCount = iterationCount;
-		updateDim(swapchain);
+		updateDim(canvas);
 		pc.xMin = -2.5f;
 		pc.xMax = +1.5f;
 		pc.yMin = -2.0f;
 		pc.yMax = +2.0f;
 		ctrlPressed = leftCtrlPressed = rightCtrlPressed = false;
 		micePressed	= leftMicePressed = rightMicePressed = false;
-		glfwGetCursorPos(*swapchain.canvas.window, &xCursor, &yCursor);
+		glfwGetCursorPos(*canvas.window, &xCursor, &yCursor);
 	}
-	virtual void updateDim (add_cref<Canvas::Swapchain> swapchain) override
+	virtual void updateDim (add_cref<Canvas> canvas) override
 	{
-		pc.width	= Float(swapchain.extent.width);
-		pc.height	= Float(swapchain.extent.height);
+		pc.width	= Float(canvas.width);
+		pc.height	= Float(canvas.height);
 	}
 	void incIterationCount (int step = 0, uint32_t tick = 1)
 	{
@@ -536,7 +536,7 @@ TriLogicInt performTest (add_ref<Canvas> cs, add_cref<std::string> assets,
 
 	auto onCommandRecording = [&](add_ref<Canvas>, add_cref<Canvas::Swapchain> swapchain, ZCommandBuffer cmdBuffer, ZFramebuffer framebuffer)
 	{
-		ui.updateDim(swapchain);
+		ui.updateDim(cs);
 		//std::get_if<UserInput<float>>(&vui);
 
 		commandBufferBegin(cmdBuffer);

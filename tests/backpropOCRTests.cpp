@@ -169,5 +169,6 @@ bool TestRecorder<BACKPROP_OCR>::record(TestRecord& record)
 {
     record.name = "backprop_ocr";
 	record.call = &prepareTest;
+    record.visible = false;
 	return true;
 }

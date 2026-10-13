@@ -1,0 +1,79 @@
+#version 460
+
+#extension GL_KHR_cooperative_matrix : enable
+#extension GL_KHR_shader_subgroup_basic : enable
+#extension GL_KHR_memory_scope_semantics : enable
+
+layout(binding = RAPORT) buffer RaportBuffer { uint data[]; } raportBuffer;
+layout(binding = A_BUFFER) buffer MatrixBuffer { float data[]; } A_buffer;
+layout(local_size_x = 32) in;
+
+#define CoopMat16_A   coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define CoopMat16_B   coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define CoopMat16_Acc coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+
+void main()
+{
+	raportBuffer.data[0] = 177;
+	uint numBlocks = N / 16;
+
+    for (uint k = 0; k < numBlocks; ++k) {
+
+        // --- 1. DEKOMPOZYCJA BLOKU PRZEKĄTNEGO A_{kk} ---
+        // Ładujemy blok diagonalny A_{kk}
+        CoopMat16_Acc Akk;
+        uint diagOffset = (k * 16) * STRIDE + (k * 16);
+        coopMatLoad(Akk, A_buffer.data, diagOffset, STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+
+        // UWAGA: Sama dekompozycja L_{kk} i U_{kk} małego bloku 16x16 idzie najszybciej
+        // poprzez rozładowanie do Shared Memory lub wyliczenie małym unrolled-loopem.
+        // Zostawiamy tu zniekształcone L_kk i U_kk w pamięci lokalnej/shared.
+        subgroupBarrier();
+
+        // --- 2. TRAFO DLA PIONOWYCH I POZIOMYCH BLOKÓW (TRSM) ---
+        // (Wyprowadzamy L_{ik} oraz U_{kj} dla reszty wierszy/kolumn)
+
+        subgroupBarrier();
+
+        // --- 3. AKTUALIZACJA DOPEŁNIENIA SCHURA (TENSOR CORES FULL-SPEED) ---
+        // To jest pętla, w której GPU osiąga niebotyczne TFLOPSy!
+        for (uint i = k + 1; i < numBlocks; ++i) {
+
+            // Ładujemy macierz L_{ik}
+            CoopMat16_A Lik;
+            uint L_offset = (i * 16) * STRIDE + (k * 16);
+            coopMatLoad(Lik, A_buffer.data, L_offset, STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+
+            for (uint j = k + 1; j < numBlocks; ++j) {
+
+                // Ładujemy macierz U_{kj}
+                CoopMat16_B Ukj;
+                uint U_offset = (k * 16) * STRIDE + (j * 16);
+                coopMatLoad(Ukj, A_buffer.data, U_offset, STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+
+                // Ładujemy docelowy blok A_{ij}
+                CoopMat16_Acc Aij;
+                uint A_offset = (i * 16) * STRIDE + (j * 16);
+                coopMatLoad(Aij, A_buffer.data, A_offset, STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+
+                // MAGIA TENSOR CORE: A_{ij} = A_{ij} - (Lik * Ukj)
+                // W języku Vulkan: coopMatMulAddKHR(A, B, C) wylicza: A * B + C
+                // Przekazujemy -Lik albo odejmujemy wynik!
+
+                CoopMat16_A NegLik;
+                // Skalowanie/zanegowanie element-wise w rejestrach subgrupy:
+                for (uint elem = 0; elem < Lik.length(); ++elem) {
+                    NegLik[elem] = -Lik[elem];
+                }
+
+                // Jedna błyskawiczna instrukcja sprzętowa na Tensor Core:
+                Aij = coopMatMulAdd(NegLik, Ukj, Aij);
+
+                // Zapisujemy zaktualizowany blok A_{ij} z powrotem do VRAM
+                coopMatStore(Aij, A_buffer.data, A_offset, STRIDE, gl_CooperativeMatrixLayoutRowMajor);
+            }
+        }
+    }
+	//JAREK
+}
+

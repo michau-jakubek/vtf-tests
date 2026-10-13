@@ -1,0 +1,49 @@
+#version 450
+
+layout(binding = RAPORT) buffer RaportBuffer { uint data[]; } raportBuffer;
+layout(binding = A_BUFFERS) buffer A_Buffer { uint data[]; } a_buffers[]; // 10
+layout(binding = B_BUFFERS) buffer B_Buffer { uint data[]; } b_buffers[]; // 20
+layout(binding = C_BUFFERS) buffer C_Buffer { uint data[]; } c_buffers[]; // 30
+layout(binding = D_BUFFERS) buffer D_Buffer { uint data[]; } d_buffers[]; // 10
+layout(binding = A_IMAGES, r32ui) uniform uimage2D a_images[]; // 10
+layout(binding = B_IMAGES, r32ui) uniform uimage2D b_images[]; // 10
+layout(binding = C_IMAGES, r32ui) uniform uimage2D c_images[]; // 10
+
+layout(local_size_x = 32) in;
+
+void raport();
+
+void main()
+{
+	for (int y = int(gl_WorkGroupID.y); y < 16; ++y)
+	{
+		for (int x = int(gl_WorkGroupID.x); x < 16; ++x)
+		{
+			uint data1 = a_buffers[5].data[y * 16 + x];
+			d_buffers[5].data[y * 16 + x] = data1;
+			imageStore(a_images[5], ivec2(x, y), uvec4(data1));
+
+			uint data2 = b_buffers[6].data[y * 16 + x];
+			imageStore(b_images[6], ivec2(x, y), uvec4(data2));
+		}
+	}
+    raport();
+}
+
+void raport()
+{
+    if (gl_LocalInvocationIndex == 0)
+    {
+        raportBuffer.data[0] = 123;
+        raportBuffer.data[1] = A_BUFFERS;
+        raportBuffer.data[2] = B_BUFFERS;
+        raportBuffer.data[3] = C_BUFFERS;
+        raportBuffer.data[4] = a_buffers[3].data[0];
+        raportBuffer.data[5] = b_buffers[3].data[0];
+        raportBuffer.data[6] = c_buffers[3].data[0];
+        raportBuffer.data[7] = gl_NumWorkGroups.x;
+        raportBuffer.data[8] = gl_NumWorkGroups.y;
+        raportBuffer.data[9] = 999;
+    }
+}
+

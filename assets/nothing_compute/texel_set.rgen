@@ -23,7 +23,7 @@ layout(binding = 12) buffer Tlases { uint64_t data[LANES]; } tlases;
 */
 
 layout(binding = 0) uniform accelerationStructureEXT tlas1;
-layout(binding = 11) buffer ArrayBuffer11 { uint data[LANES + 13]; } tlas_data;
+layout(binding = 11) buffer ArrayBuffer11 { uint data[LANES + 13]; } tlas1_data;
 
 layout(location = 0) rayPayloadEXT uint hitValue;
 
@@ -39,7 +39,7 @@ layout(push_constant) uniform Bindings {
     uint buffers3;
     uint buffers4;
 	uint tlas2;
-	uint tlas_data;
+	uint tlas1_data;
     uint tlases;
 } bindings;
 

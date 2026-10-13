@@ -7,6 +7,7 @@
 #include "vtfZPipeline.hpp"
 #include "vtfZCommandBuffer.hpp"
 #include "vtfCopyUtils.hpp"
+#include "vtfTemplateUtils.hpp"
 
 namespace
 {
@@ -38,6 +39,8 @@ TriLogicInt prepareTests (add_cref<TestRecord>& record, add_ref<CommandLine> cmd
 		caps.addUpdateFeatureIf(&VkPhysicalDeviceMutableDescriptorTypeFeaturesEXT::mutableDescriptorType)
 			.checkSupported("mutableDescriptorType");
 		caps.addExtension(VK_EXT_MUTABLE_DESCRIPTOR_TYPE_EXTENSION_NAME).checkSupported();
+
+		caps.addExtension(VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME).checkSupported();
 
 		VkPhysicalDeviceSubgroupProperties subgroupProps = makeVkStruct();
 		deviceGetPhysicalProperties2(caps.physicalDevice, &subgroupProps);
@@ -124,7 +127,7 @@ TriLogicInt runTests (add_ref<VulkanContext> ctx, add_cref<Params> params)
 		lm0.updateDescriptorSet(descriptorSet0, bindingMutable, mutBuffer, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 		commandBufferDispatch(cmd);
 		commandBufferBindPipeline(cmd, imagePipeline, true);
-		lm1.updateDescriptorSet(descriptorSet1, bindingMutable, mutView,
+		lm1.updateDescriptorSet(descriptorSet1, bindingMutable, span::make_span(mutView),
 			VK_IMAGE_LAYOUT_GENERAL,
 			VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
 		commandBufferDispatch(cmd);

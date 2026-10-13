@@ -1,0 +1,205 @@
+#version 460
+
+#extension GL_KHR_cooperative_matrix : enable
+#extension GL_KHR_shader_subgroup_basic : enable
+#extension GL_KHR_memory_scope_semantics : enable
+//#extension GL_EXT_shader_explicit_arithmetic_types : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+
+layout(constant_id = 11) const uint M = 0;
+layout(constant_id = 13) const uint K = 0;
+layout(constant_id = 17) const uint N = 0;
+layout(constant_id = 19) const uint LANES = 32;
+layout(constant_id = 23) const uint OP_MASK = 0;
+
+layout(binding = RAPORT) buffer RaportBuffer { uint data[RAPORT_SIZE]; } raportBuffer;
+layout(binding = A_BUFFERS) buffer A_Buffer { float16_t data[M * K]; } A_buffers[A_LENGTH];
+layout(binding = B_BUFFERS) buffer B_Buffer { float16_t data[K * N]; } B_buffers[B_LENGTH];
+layout(binding = C_BUFFERS) buffer C_Buffer { float data[M * N]; } C_buffers[C_LENGTH];
+layout(binding = R_BUFFER) buffer R_Buffer { float data[TILES_M * TILES_N * M * N]; } R_buffer;
+layout(binding = A_IDENTITY) buffer A_Identity { float16_t data[M * K]; } A_identity;
+layout(binding = B_IDENTITY) buffer B_Identity { float16_t data[K * N]; } B_identity;
+
+layout(push_constant) uniform PC {
+	uint x_tiles_m, x_tiles_k, x_tiles_n;
+	uint opMask;
+} pc;
+
+layout(local_size_x_id = 19) in;
+
+#define OP_MASK_IS_COPY_BIT 0x01
+#define OP_MASK_USE_SHARED_MEM_BIT 0x2
+
+#define CoopMat_A   coopmat<float16_t, gl_ScopeSubgroup, M, K, gl_MatrixUseA>
+#define CoopMat_B   coopmat<float16_t, gl_ScopeSubgroup, K, N, gl_MatrixUseB>
+#define CoopMat_C   coopmat<float, gl_ScopeSubgroup, M, N, gl_MatrixUseAccumulator>
+#define CoopMat_R   coopmat<float, gl_ScopeSubgroup, M, N, gl_MatrixUseAccumulator>
+
+void raport();
+
+shared float16_t smemA[M * K];
+shared float16_t smemB[K * N];
+shared float     smemC[M * N];
+
+void fetchA(uint srcBuffer)
+{
+	for (uint i = gl_LocalInvocationID.x; i < M*K; i += LANES)
+		smemA[i] = A_buffers[nonuniformEXT(srcBuffer)].data[i];
+}
+void fetchB(uint srcBuffer)
+{
+	for (uint i = gl_LocalInvocationID.x; i < K*N; i += LANES)
+		smemB[i] = B_buffers[nonuniformEXT(srcBuffer)].data[i];
+}
+void fetchC(uint srcBuffer)
+{
+	for (uint i = gl_LocalInvocationID.x; i < M*N; i += LANES)
+		smemC[i] = C_buffers[nonuniformEXT(srcBuffer)].data[i];
+}
+void flushC(uint dstBuffer)
+{
+	for (uint i = gl_LocalInvocationID.x; i < M*N; i += LANES)
+		C_buffers[nonuniformEXT(dstBuffer)].data[i] = smemC[i];
+}
+
+void main()
+{
+	// vkCmdDispatch( TILES_M, TILES_N, 1)
+	uint subgroupRow = gl_WorkGroupID.x;
+	uint subgroupCol = gl_WorkGroupID.y;
+
+	const uint isCopy = OP_MASK_IS_COPY_BIT & OP_MASK;
+	const uint useSharedMem = OP_MASK_USE_SHARED_MEM_BIT & OP_MASK;
+
+	CoopMat_C matC_tile;
+	const uint tileIdxC = subgroupRow * TILES_N + subgroupCol;
+	if (useSharedMem != 0)
+	{
+		fetchC(tileIdxC);
+
+		memoryBarrierShared();
+		barrier();
+
+		coopMatLoad(matC_tile, smemC, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+	}
+	else
+	{
+		coopMatLoad(matC_tile, C_buffers[nonuniformEXT(tileIdxC)].data, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+	}
+
+	for (uint k = 0; k < TILES_K; ++k)
+	{
+		CoopMat_A matA_tile;
+		const uint tileIdxA = subgroupRow * TILES_K + k;
+
+		CoopMat_B matB_tile;
+		const uint tileIdxB = k * TILES_N + subgroupCol;
+
+		if (useSharedMem != 0)
+		{
+			fetchA(tileIdxA);
+			fetchB(tileIdxB);
+
+			memoryBarrierShared();
+			barrier();
+
+			coopMatLoad(matA_tile, smemA, 0, K, gl_CooperativeMatrixLayoutRowMajor);
+			coopMatLoad(matB_tile, smemB, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+		}
+		else
+		{
+			coopMatLoad(matA_tile, A_buffers[nonuniformEXT(tileIdxA)].data, 0, K, gl_CooperativeMatrixLayoutRowMajor);
+			coopMatLoad(matB_tile, B_buffers[nonuniformEXT(tileIdxB)].data, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+		}
+
+		if (isCopy != 0)
+		{
+			CoopMat_C zeroC = CoopMat_C(0.0);
+
+			if ( ((subgroupRow + subgroupCol) % 2) == 0 )
+			{
+				CoopMat_B identB;
+				coopMatLoad(identB, B_identity.data, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+				matC_tile = coopMatMulAdd(matA_tile, identB, zeroC);
+			}
+			else
+			{
+				CoopMat_A identA;
+				coopMatLoad(identA, A_identity.data, 0, K, gl_CooperativeMatrixLayoutRowMajor);
+				matC_tile = coopMatMulAdd(identA, matB_tile, zeroC);
+			}
+
+			uint copyIdxC = (subgroupRow * TILES_K + k) * TILES_N + subgroupCol;
+			coopMatStore(matC_tile, C_buffers[nonuniformEXT(copyIdxC)].data, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+		}
+		else
+		{
+        	matC_tile = coopMatMulAdd(matA_tile, matB_tile, matC_tile);
+		}
+	}
+	
+	if (isCopy == 0)
+	{
+		if (useSharedMem != 0)
+		{
+			coopMatStore(matC_tile, smemC, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+			flushC(tileIdxC);
+		}
+		else
+		{
+			coopMatStore(matC_tile, C_buffers[nonuniformEXT(tileIdxC)].data, 0, N, gl_CooperativeMatrixLayoutRowMajor);
+		}
+
+		const uint globalRow = subgroupRow * M;
+		const uint globalCol = subgroupCol * N;
+		const uint globalWidth = TILES_N * N;
+
+		const uint tileOffset = globalRow * globalWidth + globalCol;
+		const uint stride = globalWidth;
+
+		coopMatStore(matC_tile, R_buffer.data, tileOffset, stride, gl_CooperativeMatrixLayoutRowMajor);
+	}
+
+	raport();
+}
+
+void raport()
+{
+	if (gl_LocalInvocationIndex == 0)
+	{
+		const uint isCopy = OP_MASK_IS_COPY_BIT & OP_MASK;
+		const uint useSharedMem = OP_MASK_USE_SHARED_MEM_BIT & OP_MASK;
+
+		raportBuffer.data[0] = LANES;
+		raportBuffer.data[1] = M;
+		raportBuffer.data[2] = K;
+		raportBuffer.data[3] = N;
+		raportBuffer.data[4] = TILES_M;
+		raportBuffer.data[5] = TILES_K;
+		raportBuffer.data[6] = TILES_N;
+		raportBuffer.data[7] = gl_NumWorkGroups.x;
+		raportBuffer.data[8] = gl_NumWorkGroups.y;
+		raportBuffer.data[9] = gl_NumWorkGroups.z;
+		raportBuffer.data[10] = gl_WorkGroupSize.x;
+		raportBuffer.data[11] = gl_WorkGroupSize.y;
+		raportBuffer.data[12] = gl_WorkGroupSize.z;
+		raportBuffer.data[13] = A_buffers[0].data.length();
+		raportBuffer.data[14] = B_buffers[0].data.length();
+		raportBuffer.data[15] = C_buffers[0].data.length();
+		raportBuffer.data[16] = R_buffer.data.length();
+
+		raportBuffer.data[17] = RAPORT_SIZE;
+		raportBuffer.data[18] = M * K; // A_SIZE;
+		raportBuffer.data[19] = K * N; // B_SIZE;
+		raportBuffer.data[20] = M * N; // C_SIZE;
+		raportBuffer.data[21] = M * N * TILES_M * TILES_N; // R_SIZE;
+		raportBuffer.data[22] = A_LENGTH;
+		raportBuffer.data[23] = B_LENGTH;
+		raportBuffer.data[24] = C_LENGTH;
+		raportBuffer.data[25] = isCopy;
+		raportBuffer.data[26] = useSharedMem;
+	}
+}
+

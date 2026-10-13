@@ -22,8 +22,7 @@ const uint UINT32_MAX = 4294967295;
 
 accelerationStructureEXT getAS()
 {
-	//return tlas1[bindings.tlas1];
-	return tlas1[0];
+	return tlas1[bindings.tlas1];
 }
 
 void main()

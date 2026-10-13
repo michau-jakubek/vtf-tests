@@ -3,15 +3,17 @@
 #extension GL_EXT_samplerless_texture_functions : require
 layout(constant_id = 0) const uint LANES = 32;
 layout(local_size_x_id = 0) in;
-layout(binding = 0) buffer SummaryBuffer { uint data[LANES]; } summaryBuffer;
-layout(binding = 1) buffer ArrayBuffer1 { uvec4 data[LANES]; } buffers1[LANES];
-layout(binding = 2, rg32ui) uniform uimageBuffer img_standalone;
-layout(binding = 3) buffer ArrayBuffer2 { uvec4 data[LANES]; } buffers2[LANES];
-layout(binding = 4) uniform utextureBuffer tex_array[LANES]; // rgb32ui
-layout(binding = 5) buffer ArrayBuffer3 { uvec4 data[LANES]; } buffers3[LANES];
-layout(binding = 6, rg32ui) uniform uimageBuffer img_array[LANES];
-layout(binding = 7) uniform utextureBuffer tex_standalone; // rgb32ui
-layout(binding = 8) buffer ArrayBuffer4 { uvec4 data[LANES]; } buffers4[LANES];
+layout(binding = SUMMARY_BUFFER) buffer SummaryBuffer { uint data[LANES]; } summaryBuffer;
+layout(binding = BUFFERS_1)      buffer ArrayBuffer1 { uvec4 data[LANES]; } buffers1[LANES];
+layout(binding = IMG_STANDALONE, rg32ui) uniform uimageBuffer               img_standalone;
+layout(binding = BUFFERS_2)      buffer ArrayBuffer2 { uvec4 data[LANES]; } buffers2[LANES];
+layout(binding = TEX_ARRAY)      uniform utextureBuffer                     tex_array[LANES]; // rgb32ui
+layout(binding = BUFFERS_3)      buffer ArrayBuffer3 { uvec4 data[LANES]; } buffers3[LANES];
+layout(binding = IMG_ARRAY, rg32ui) uniform uimageBuffer                    img_array[LANES];
+layout(binding = TEX_STANDALONE) uniform utextureBuffer                     tex_standalone; // rgb32ui
+layout(binding = BUFFERS_4)      buffer ArrayBuffer4 { uvec4 data[LANES]; } buffers4[LANES];
+layout(binding = I2D_STANDALONE, rgba32ui) uniform uimage2D                 i2d_standalone;
+layout(binding = I2D_ARRAY, rgba32ui) uniform uimage2D                      i2d_array;
 void main()
 {
     const int lane = int(nonuniformEXT(gl_LocalInvocationID.x));
@@ -48,14 +50,27 @@ void main()
 	}
 	*/
 
-	for (uint k = 0; k < gl_WorkGroupSize.x; ++k) {
-		buffers1[lane].data[k] = uvec4(lane+1, k+1, 0, 0);
+	uint   y_tex_standalone = texelFetch(tex_standalone, lane).y;
+	uvec2 zx_tex_standalone = texelFetch(tex_standalone, lane).zx;
+
+	for (int k = 0; k < gl_WorkGroupSize.x; ++k) {
+		uint y_tex_array = texelFetch(tex_array[lane], k).y;
+		buffers1[lane].data[k] = uvec4(lane+1, k+1, y_tex_standalone, y_tex_array);
 	}
 	
-	uvec2 zx_standalone = texelFetch(tex_standalone, lane).zx;
-	for (uint k = 0; k < gl_WorkGroupSize.x; ++k) {
-		uvec4 b1 = buffers1[lane].data[k];
-		buffers1[lane].data[k] = uvec4(b1.xy, zx_standalone);
+	uvec2 yx_img_standalone = imageLoad(img_standalone, lane).yx;
+	uvec2 store = uvec2(zx_tex_standalone.x + yx_img_standalone.x, zx_tex_standalone.y + yx_img_standalone.y);
+	imageStore(img_standalone, lane, uvec4(store, y_tex_standalone, y_tex_standalone * 2));
+
+	for (int k = 0; k < gl_WorkGroupSize.x; ++k) {
+		uint   y_tex_array = texelFetch(tex_array[lane], k).y;
+		uvec2 zx_tex_array = texelFetch(tex_array[lane], k).zx;
+		uvec2 yx_img_array = imageLoad(img_array[lane], k).yx;
+		// buffers2 =
+	}
+
+	for (int k = 0; k < gl_WorkGroupSize.x; ++k) {
+		buffers3[lane].data[k] = imageLoad(i2d_standalone, ivec2(lane, k));
 	}
 
 	summaryBuffer.data[1] = buffers2[0].data[0].x;

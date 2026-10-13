@@ -7,6 +7,7 @@
 #include "vtfZCommandBuffer.hpp"
 #include "vtfZPipeline.hpp"
 #include "vtfFloat16.hpp"
+#include "vtfMatrix.hpp"
 
 namespace coopmat
 {
@@ -273,6 +274,15 @@ TriLogicInt createDeviceAndPerformTest(ZInstance instance, ZPhysicalDevice physi
 		caps.addExtension(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME);
 		caps.addExtension(VK_KHR_SHADER_SUBGROUP_EXTENDED_TYPES_EXTENSION_NAME);
 		caps.addExtension(VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME);
+
+		/*
+		const auto computeFullSubgroups = &VkPhysicalDeviceSubgroupSizeControlFeatures::computeFullSubgroups;
+		caps.addUpdateFeatureIf(computeFullSubgroups).checkSupported("computeFullSubgroups");
+		caps.addExtension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
+		*/
+		const auto computeFullSubgroups = &VkPhysicalDeviceVulkan13Features::computeFullSubgroups;
+		caps.addUpdateFeatureIf(computeFullSubgroups).checkSupported("computeFullSubgroups ");
+		caps.addExtension(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
 	};
 
 	add_cref<GlobalAppFlags> gf = getGlobalAppFlags();
@@ -674,43 +684,6 @@ struct Value
 	}
 };
 
-std::vector<float> mulMatrices(
-	add_cref<std::vector<float>> A,
-	add_cref<std::vector<float>> B,
-	const uint32_t rowCountOfA,
-	const uint32_t colCountOfB)
-{
-	std::vector<float> R(rowCountOfA * colCountOfB);
-	const uint32_t sharedDim = data_count(A) / rowCountOfA;
-	const uint32_t rowCountOfB = data_count(B) / colCountOfB;
-	ASSERTION(sharedDim == rowCountOfB);
-
-	for (uint32_t row = 0; row < rowCountOfA; ++row) {
-		for (uint32_t col = 0; col < colCountOfB; ++col) {
-			float sum = 0.0f;
-			for (uint32_t k = 0; k < sharedDim; ++k) {
-				float a = A[row * sharedDim + k];
-				float b = B[k * colCountOfB + col];
-				sum += a * b;
-			}
-			R[row * colCountOfB + col] = sum;
-		}
-	}
-	return R;
-}
-
-std::vector<float> addMatrices(
-	add_cref<std::vector<float>> A,
-	add_cref<std::vector<float>> B)
-{
-	const uint32_t N = data_count(A);
-	ASSERTION(N == B.size());
-	std::vector<float> R(N);
-	for (uint32_t i = 0u; i < N; ++i)
-		R[i] = A[i] + B[i];
-	return R;
-}
-
 } // unnamed namespace
 
 void populateData(ZBuffer buffer, VkComponentTypeKHR type, uint32_t size, MatrixTargets matrix)
@@ -802,7 +775,7 @@ bool verifyResults(
 	}
 	else if (mtx == MatrixTargets::C)
 	{
-		const std::vector<float> ref = mulMatrices(A, B, conf.MSize, conf.NSize);
+		const std::vector<float> ref = naive_matrix::mulMatrices(A, B, conf.KSize);
 		cmp(ref, R);
 		if (!(isZero(C)))
 			std::cout << "Warning: Matrix C is not zero" << std::endl;
@@ -816,7 +789,8 @@ bool verifyResults(
 	}
 	else
 	{
-		const std::vector<float> ref = addMatrices(mulMatrices(A, B, conf.MSize, conf.NSize), C);
+		const std::vector<float> ref =
+			naive_matrix::addMatrices(naive_matrix::mulMatrices(A, B, conf.KSize), C);
 		cmp(ref, R);
 	}
 	return 0u == mismatch;
@@ -1066,9 +1040,10 @@ TriLogicInt performTests(add_ref<VulkanContext> ctx, add_cref<CoopParams> params
 								VK_SHADER_STAGE_COMPUTE_BIT);
 	}
 
+	ZDistType<FullSubgroups, bool> fullSubgroups(true);
 	ZDescriptorSetLayout	dsLayout = lm.createDescriptorSetLayout();
 	ZPipelineLayout			pipeLayout = lm.createPipelineLayout({ dsLayout }, pushRange);
-    ZPipeline				pipeline = createComputePipeline(shader, pipeLayout, specInfo);
+    ZPipeline				pipeline = createComputePipeline(shader, pipeLayout, specInfo, fullSubgroups);
 
 	populateData(a_buffer, a_comp, ASize, MatrixTargets::A);
 	populateData(b_buffer, b_comp, BSize, MatrixTargets::B);

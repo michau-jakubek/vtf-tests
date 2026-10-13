@@ -1,0 +1,44 @@
+#version 450
+
+#pragma use_vulkan_memory_model
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_EXT_shader_explicit_arithmetic_types : require
+
+layout(binding=RAPORT) buffer Report { uint data[256]; } report;
+layout(binding=A_BUFFER) coherent buffer A_buffer { float16_t data[]; } a_buffer;
+layout(binding=B_BUFFER) coherent buffer B_buffer { float16_t data[]; } b_buffer;
+layout(binding=C_BUFFER) coherent buffer C_buffer { float     data[]; } c_buffer;
+layout(binding=R_BUFFER) coherent buffer R_buffer { float     data[]; } r_buffer;
+
+layout(local_size_x = LANES) in;
+
+#define MatrixA coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>
+#define MatrixB coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define MatrixC coopmat<float,     gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+#define MatrixR coopmat<float,     gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>
+
+MatrixA A;
+MatrixB B;
+MatrixC C;
+MatrixR R;
+
+void main()
+{
+	if (gl_LocalInvocationID.x % 2 == 0)
+	{
+    	coopMatLoad(A, a_buffer.data, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+    	coopMatLoad(B, b_buffer.data, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+	}
+	else
+	{
+    	coopMatLoad(A, a_buffer.data, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+    	coopMatLoad(B, b_buffer.data, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+	}
+    coopMatLoad(C, c_buffer.data, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+	R = coopMatMulAdd(A, B, C);
+	coopMatStore(R, r_buffer.data, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+
+	report.data[0] = 911;
+}
+

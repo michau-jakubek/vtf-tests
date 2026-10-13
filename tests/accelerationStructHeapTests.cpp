@@ -111,20 +111,7 @@ TriLogicInt prepareTest (add_cref<TestRecord> record, add_ref<CommandLine> cmdLi
         caps.addUpdateFeatureIf(r6).checkSupported("synchronization2");
 
         if (params.heap) {
-            // &VkPhysicalDeviceBufferDeviceAddressFeatures::bufferDeviceAddress;
-            auto r10 = &VkPhysicalDeviceVulkan12Features::bufferDeviceAddress;
-            caps.addUpdateFeatureIf(r10).checkSupported("bufferDeviceAddress");
-            caps.addExtension(VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
-
-            auto r11 = &VkPhysicalDeviceDescriptorHeapFeaturesEXT::descriptorHeap;
-            caps.addUpdateFeatureIf(r11).checkSupported("descriptorHeap");
-            caps.addExtension(VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME).checkSupported();
-
-            auto r12 = &VkPhysicalDeviceMaintenance5Features::maintenance5;
-            caps.addUpdateFeatureIf(r12).checkSupported("maintenance5");
-            caps.addExtension(VK_KHR_MAINTENANCE_5_EXTENSION_NAME).checkSupported();
-
-            caps.addExtension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME).checkSupported();
+            onEnablingDescriptorHeapFeatures(caps);
         }
 
         if (params.bindless)
@@ -139,8 +126,8 @@ TriLogicInt prepareTest (add_cref<TestRecord> record, add_ref<CommandLine> cmdLi
 
     auto printPhysicalDevice = [](ZDevice device)
     {
-        const auto p = deviceGetPhysicalProperties(device);
-        ::vtf::printPhysicalDevice(p, std::cout);
+        ::vtf::printPhysicalDevice(device, std::cout);
+        std::cout << std::endl;
     };
 
     VulkanContext ctx(record.name, gf.layers, {}, {}, onEnablingFeatures, Version(1, 2), gf.debugPrintfEnabled);
@@ -652,7 +639,7 @@ TriLogicInt runHeapTest (add_ref<VulkanContext> ctx, add_cref<Params> params)
                    add_cref<VkDescriptorSetAndBindingMappingEXT> b,
                    size_t index, uint32_t indent)
         {
-
+            MULTI_UNREF(str, b, index, indent);
         };
 
         mappings.print(std::cout, writer);
@@ -687,5 +674,6 @@ bool TestRecorder<ACCELERATION_STRUCT_HEAP>::record (TestRecord& record)
 {
     record.name = "as_heap";
     record.call = &prepareTest;
+    record.visible = false;
     return true;
 }

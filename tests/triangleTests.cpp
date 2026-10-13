@@ -94,6 +94,11 @@ TriLogicInt prepareTests (const TestRecord& record, add_ref<CommandLine> cmdLine
 	canvasStyle.surfaceFormatFlags |= (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT);
 	Canvas cs(record.name, gf.layers, strings(), strings(), canvasStyle,
 				onEnablingFeatures, vulkan12 ? Version(1, 2) : gf.apiVer);
+
+	std::cout << std::endl;
+	printPhysicalDevice(cs.device, std::cout);
+	std::cout << std::endl;
+
 	std::cout << VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME << " enabled: " << boolean(vulkan12) << std::endl;
 	const uint32_t threadCount = userRunOnThreads(cmdLineParams, std::cout);
 	return (threadCount >= 2)

@@ -10,6 +10,7 @@
 #include "vtfZCommandBuffer.hpp"
 #include "vtfCopyUtils.hpp"
 #include "vtfMatrix.hpp"
+#include "vtfTemplateUtils.hpp"
 
 namespace
 {
@@ -278,8 +279,8 @@ TriLogicInt runTests(add_ref<Canvas> canvas, add_cref<Params> params)
 			commandBufferSubmitAndWait(auxCmd);
 		}
 
-		lm.updateDescriptorSet(dsSet, bindColor, colorView, VK_IMAGE_LAYOUT_MAX_ENUM, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
-		lm.updateDescriptorSet(dsSet, bindDepth, depthView, VK_IMAGE_LAYOUT_MAX_ENUM, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
+		lm.updateDescriptorSet(dsSet, bindColor, span::make_span(colorView), VK_IMAGE_LAYOUT_MAX_ENUM, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
+		lm.updateDescriptorSet(dsSet, bindDepth, span::make_span(depthView), VK_IMAGE_LAYOUT_MAX_ENUM, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
 		lm.updateDescriptorSet(dsSet, bindMatrix, mvpBuffer);
 		lm.updateDescriptorSet(dsSet, bindResult, resBuffer);
 

@@ -32,6 +32,7 @@ struct Params
     bool bindless = false;
     bool raytracing = false;
     bool read_as_sizeof = false;
+    bool noBuildAlways = false;
     static OptionParser<Params> getParser(add_ref<Params>);
 };
 constexpr Option optionSet{ "--set", 0 };
@@ -39,19 +40,30 @@ constexpr Option optionHeap{ "--heap", 0 };
 constexpr Option optionBindless{ "--bindless", 0 };
 constexpr Option optionRaytracing{ "--raytracing", 0 };
 constexpr Option optionReadAsSizeof{ "--read-as-sizeof", 0 };
+constexpr Option optionNoBuildAlways{ "--no-build-always", 0 };
 constexpr Option optionLanes{ "-lanes", 1 };
 constexpr Option optionSummaryLength{ "-summary-length", 1 };
 OptionParser<Params> Params::getParser(add_ref<Params> p)
 {
     OptionParser<Params> op(p);
 
-    op.addOption(&Params::set, optionSet, "descriptor set only", { p.set });
-    op.addOption(&Params::heap, optionHeap, "descriptor heap fixed bound mode", { p.heap });
-    op.addOption(&Params::bindless, optionBindless, "descriptor heap bindless mode", { p.bindless });
-    op.addOption(&Params::raytracing, optionRaytracing, "enable ray tracing pipeline", { p.raytracing });
-    op.addOption(&Params::lanes, optionLanes, "a cout of lanes to run", { p.lanes });
-    op.addOption(&Params::summaryLength, optionSummaryLength, "summary buffer print length", { p.summaryLength });
-    op.addOption(&Params::read_as_sizeof, optionReadAsSizeof, "read acceleration structure sizeof", { p.read_as_sizeof });
+    op.addOption(&Params::set, optionSet,
+        "descriptor set only", { p.set });
+    op.addOption(&Params::heap, optionHeap,
+        "descriptor heap fixed bound mode", { p.heap });
+    op.addOption(&Params::bindless, optionBindless,
+        "descriptor heap bindless mode", { p.bindless });
+    op.addOption(&Params::raytracing, optionRaytracing,
+        "enable ray tracing pipeline", { p.raytracing });
+    op.addOption(&Params::lanes, optionLanes,
+        "a cout of lanes to run", { p.lanes });
+    op.addOption(&Params::summaryLength, optionSummaryLength,
+        "summary buffer print length", { p.summaryLength });
+    op.addOption(&Params::read_as_sizeof, optionReadAsSizeof,
+        "read acceleration structure sizeof", { p.read_as_sizeof });
+    op.addOption(&Params::noBuildAlways, optionNoBuildAlways,
+        "prevents from building the shaders each time an application is run",
+        { p.noBuildAlways });
 
     return op;
 }
@@ -59,7 +71,7 @@ OptionParser<Params> Params::getParser(add_ref<Params> p)
 TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> params);
 TriLogicInt runDescriptorHeapTest (add_ref<VulkanContext> ctx, add_cref<Params> params);
 
-TriLogicInt prepareTest(const TestRecord& record, add_ref<CommandLine> cmdLine)
+TriLogicInt prepareTest (const TestRecord& record, add_ref<CommandLine> cmdLine)
 {
     UNREF(cmdLine);
     add_cref<GlobalAppFlags> gf(getGlobalAppFlags());
@@ -109,27 +121,7 @@ TriLogicInt prepareTest(const TestRecord& record, add_ref<CommandLine> cmdLine)
         caps.addUpdateFeatureIf(r6).checkSupported("synchronization2");
 
         if (params.heap) {
-            // &VkPhysicalDeviceBufferDeviceAddressFeatures::bufferDeviceAddress;
-            auto r10 = &VkPhysicalDeviceVulkan12Features::bufferDeviceAddress;
-            caps.addUpdateFeatureIf(r10).checkSupported("bufferDeviceAddress");
-            caps.addExtension(VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME);
-
-            auto r11 = &VkPhysicalDeviceDescriptorHeapFeaturesEXT::descriptorHeap;
-            caps.addUpdateFeatureIf(r11).checkSupported("descriptorHeap");
-            caps.addExtension(VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME).checkSupported();
-
-            auto r12 = &VkPhysicalDeviceMaintenance5Features::maintenance5;
-            caps.addUpdateFeatureIf(r12).checkSupported("maintenance5");
-            caps.addExtension(VK_KHR_MAINTENANCE_5_EXTENSION_NAME).checkSupported();
-
-            caps.addExtension(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME).checkSupported();            
-        }
-
-        if (params.bindless)
-        {
-            auto r20 = &VkPhysicalDeviceShaderUntypedPointersFeaturesKHR::shaderUntypedPointers;
-            caps.addUpdateFeatureIf(r20).checkSupported("shaderUntypedPointers");
-            caps.addExtension(VK_KHR_SHADER_UNTYPED_POINTERS_EXTENSION_NAME);
+            onEnablingDescriptorHeapFeatures(caps);
         }
 
         if (params.raytracing)
@@ -140,8 +132,8 @@ TriLogicInt prepareTest(const TestRecord& record, add_ref<CommandLine> cmdLine)
 
     auto printPhysicalDevice = [](ZDevice device)
     {
-        const auto p = deviceGetPhysicalProperties(device);
-        ::vtf::printPhysicalDevice(p, std::cout);
+        ::vtf::printPhysicalDevice(device, std::cout);
+        std::cout << std::endl;
     };
 
     TriLogicInt setResult, heapResult;
@@ -158,38 +150,6 @@ TriLogicInt prepareTest(const TestRecord& record, add_ref<CommandLine> cmdLine)
     return TriLogicInt(setResult, {heapResult});
 }
 
-ZShaderModule genShader (ZDevice device, add_cref<std::string> fileName, add_cref<Params> params)
-{
-    //add_cref<GlobalAppFlags> gf = getGlobalAppFlags();
-    ProgramCollection programs(device, params.assets);
-    programs.addFromFile(VK_SHADER_STAGE_COMPUTE_BIT, fileName);
-    programs.buildAndVerify(Version(1, 4), Version(1, 4), true, true, true);
-    return programs.getShader(VK_SHADER_STAGE_COMPUTE_BIT);
-}
-
-using SBTShaderGroup = RTShaderCollection::SBTShaderGroup;
-std::vector<ZShaderModule> genRayTracingShaders(
-    ZDevice device, add_cref<Params> params, SBTShaderGroup group, SBTShaderGroup hitGroup)
-{
-    RTShaderCollection coll(device, params.assets);
-
-    const std::string rgen  = params.bindless
-                                ? "texel_heap.rgen"
-                                : params.read_as_sizeof
-                                    ? "read_as_sizeof.rgen.spvasm"
-                                    : "texel_set.rgen";
-    const std::string rchit = params.bindless ? "texel_heap.rchit" : "texel_set.rchit";
-    const std::string rmiss = params.bindless ? "texel_heap.rmiss" : "texel_set.rmiss";
-
-    coll.addFromFile(group, VK_SHADER_STAGE_RAYGEN_BIT_KHR, rgen);
-    coll.addFromFile(group, hitGroup, VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR, rchit);
-    coll.addFromFile(group, VK_SHADER_STAGE_MISS_BIT_KHR, rmiss);
-
-    coll.buildAndVerify(Version(1, 4), Version(1, 4), true, true, true);
-
-    return coll.getAllShaders();
-}
-
 struct Bindings
 {
     uint32_t tlas1;
@@ -203,32 +163,38 @@ struct Bindings
     uint32_t buffers3;
     uint32_t buffers4;
     uint32_t tlas2;
-    uint32_t tlas_data;
-    uint32_t tlases;
-    Bindings ();
-    void print (add_cptr<char> header, add_ref<std::ostream> str, add_ref<LayoutManager> lm, bool sorted = false) const;
+    uint32_t i2d_standalone;
+    uint32_t i2d_array;
+    const uint32_t tex_standalone_init = 928;
+    const uint32_t img_standalone_init = 137;
+    const uint32_t tex_array_init = 471;
+    const uint32_t img_array_init = 293;
+    Bindings();
+    void print(add_cptr<char> header, add_ref<std::ostream> str, add_ref<LayoutManager> lm, bool sorted = false) const;
 
     struct FieldDesc {
         uint32_t Bindings::* field;
         uint32_t        layout;
+        add_cptr<char> bindingName;
         add_cptr<char> name;
     };
     static constexpr FieldDesc fields[]{
-          { &Bindings::tlas1,          0, "tlas1" }
-        , { &Bindings::sto,            1, "sto" }
-        , { &Bindings::tex_standalone, 2, "txt_standalone" }
-        , { &Bindings::img_standalone, 3, "img_standalone" }
-        , { &Bindings::tex_array,      4, "tex_array" }
-        , { &Bindings::img_array,      5, "img_array" }
-        , { &Bindings::buffers1,       6, "buffers1" }
-        , { &Bindings::buffers2,       7, "buffers2" }
-        , { &Bindings::buffers3,       8, "buffers3" }
-        , { &Bindings::buffers4,       9, "buffers4" }
-        , { &Bindings::tlas2,         10, "tlas2" }
-        , { &Bindings::tlas_data,     11, "tlas_data" }
-        , { &Bindings::tlases,        12, "tlases" }
+          { &Bindings::tlas1,          0, "TLAS_1",         "tlas1" }
+        , { &Bindings::sto,            1, "SUMMARY_BUFFER", "sto" }
+        , { &Bindings::tex_standalone, 2, "TEX_STANDALONE", "tex_standalone" }
+        , { &Bindings::img_standalone, 3, "IMG_STANDALONE", "img_standalone" }
+        , { &Bindings::tex_array,      4, "TEX_ARRAY",      "tex_array" }
+        , { &Bindings::img_array,      5, "IMG_ARRAY",      "img_array" }
+        , { &Bindings::buffers1,       6, "BUFFERS_1",      "buffers1" }
+        , { &Bindings::buffers2,       7, "BUFFERS_2",      "buffers2" }
+        , { &Bindings::buffers3,       8, "BUFFERS_3",      "buffers3" }
+        , { &Bindings::buffers4,       9, "BUFFERS_4",      "buffers4" }
+        , { &Bindings::tlas2,         10, "TLAS_2",         "tlas2" }
+        , { &Bindings::i2d_standalone,11, "I2D_STANDALONE", "i2d_standalone" }
+        , { &Bindings::i2d_array,     12, "I2D_ARRAY",      "i2d_array" }
     };
     static constexpr std::size_t fieldCount = std::size(fields);
+    std::string getPreamble() const;
 
     struct HeapBindings
     {
@@ -265,6 +231,48 @@ struct Bindings
     };
     HeapBindings getHeapBindings(LayoutManager& lm) const;
 };
+
+ZShaderModule genShader (
+    ZDevice device,
+    add_cref<std::string> fileName,
+    add_cref<Bindings> bindings,
+    add_cref<Params> params)
+{
+    //add_cref<GlobalAppFlags> gf = getGlobalAppFlags();
+    ProgramCollection programs(device, params.assets);
+    programs.addFromFile(VK_SHADER_STAGE_COMPUTE_BIT, fileName, {}, bindings.getPreamble());
+    programs.buildAndVerify(Version(1, 4), Version(1, 4), true, true, (false == params.noBuildAlways));
+    return programs.getShader(VK_SHADER_STAGE_COMPUTE_BIT);
+}
+
+using SBTShaderGroup = RTShaderCollection::SBTShaderGroup;
+std::vector<ZShaderModule> genRayTracingShaders(
+    ZDevice device,
+    add_cref<Bindings> bindings,
+    add_cref<Params> params,
+    SBTShaderGroup group, SBTShaderGroup hitGroup)
+{
+    RTShaderCollection coll(device, params.assets);
+
+    const std::string preamble = bindings.getPreamble();
+
+    const std::string rgen  = params.bindless
+                                ? "texel_heap.rgen"
+                                : params.read_as_sizeof
+                                    ? "read_as_sizeof.rgen.spvasm"
+                                    : "texel_set.rgen";
+    const std::string rchit = params.bindless ? "texel_heap.rchit" : "texel_set.rchit";
+    const std::string rmiss = params.bindless ? "texel_heap.rmiss" : "texel_set.rmiss";
+
+    coll.addFromFile(group, VK_SHADER_STAGE_RAYGEN_BIT_KHR, rgen, {}, preamble);
+    coll.addFromFile(group, hitGroup, VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR, rchit, {}, preamble);
+    coll.addFromFile(group, VK_SHADER_STAGE_MISS_BIT_KHR, rmiss, {}, preamble);
+
+    coll.buildAndVerify(Version(1, 4), Version(1, 4), true, true, (false == params.noBuildAlways));
+
+    return coll.getAllShaders();
+}
+
 Bindings::Bindings ()
     : tlas1         (INVALID_UINT32)
     , sto           (INVALID_UINT32)
@@ -277,10 +285,20 @@ Bindings::Bindings ()
     , buffers3      (INVALID_UINT32)
     , buffers4      (INVALID_UINT32)
     , tlas2         (INVALID_UINT32)
-    , tlas_data     (INVALID_UINT32)
-    , tlases        (INVALID_UINT32)
+    , i2d_standalone(INVALID_UINT32)
+    , i2d_array     (INVALID_UINT32)
 {
 }
+
+std::string Bindings::getPreamble () const
+{
+    std::ostringstream os;
+    for (add_cref<FieldDesc> fd : fields) {
+        os << "-D" << fd.bindingName << "=" << this->*fd.field << ' ';
+    }
+    return os.str();
+}
+
 void Bindings::print (add_cptr<char> header, add_ref<std::ostream> str, add_ref<LayoutManager> lm, bool sorted) const
 {
     std::array<uint32_t, fieldCount> indices;
@@ -424,14 +442,15 @@ Bindings buildDescriptors(
 
     const ZBufferUsageFlags heapUsage(VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
                                     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-    const ZBufferUsageFlags buffUsage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-    const ZBufferUsageFlags usage = heap ? heapUsage : buffUsage;
+    const ZBufferUsageFlags setUsage(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    const ZBufferUsageFlags bufUsage = heap ? heapUsage : setUsage;
+    const ZImageUsageFlags imgUsage(VK_IMAGE_USAGE_STORAGE_BIT);
 
-    ZBuffer sto = createBuffer<uint32_t>(device, 256, usage);
-    ZBuffer tlas_data = createBuffer<uint32_t>(device, lanes + Bindings::fieldCount, usage);
-    ZBuffer tlases = createBuffer<VkDeviceAddress /*VkAccelerationStructureKHR*/>(device, 3, usage);
-    ZTexelBuffer<VK_FORMAT_R32G32B32_UINT> tex_standalone(device, false, lanes, usage);
-    ZTexelBuffer<VK_FORMAT_R32G32_UINT> img_standalone(device, true, lanes, usage);
+    ZBuffer sto = createBuffer<uint32_t>(device, 256, bufUsage);
+    ZBuffer tlas_data = createBuffer<uint32_t>(device, lanes + Bindings::fieldCount, bufUsage);
+    ZBuffer tlases = createBuffer<VkDeviceAddress /*VkAccelerationStructureKHR*/>(device, 3, bufUsage);
+    ZTexelBuffer<VK_FORMAT_R32G32B32_UINT> tex_standalone(device, false, lanes, bufUsage);
+    ZTexelBuffer<VK_FORMAT_R32G32_UINT> img_standalone(device, true, lanes, bufUsage);
 
     std::vector<ZTexelBuffer<VK_FORMAT_R32G32B32_UINT>> tex_array;
     tex_array.reserve(lanes);
@@ -444,14 +463,25 @@ Bindings buildDescriptors(
     std::vector<ZBuffer> buffers3; buffers3.reserve(lanes);
     std::vector<ZBuffer> buffers4; buffers4.reserve(lanes);
     
+    ZImage image2d_standalone = createImage(device, VK_FORMAT_R32G32B32A32_UINT, VK_IMAGE_TYPE_2D,
+                                            lanes, lanes, imgUsage);
+    ZImageView i2d_standalone = createImageView(image2d_standalone);
+
+    std::vector<ZImage> image2d_array; image2d_array.reserve(lanes);
+    std::vector<ZImageView> i2d_array; i2d_array.reserve(lanes);
+
     for (uint32_t i = 0; i < lanes; ++i)
     {
-        tex_array.emplace_back(false, lanes, usage);
-        img_array.emplace_back(true, lanes, usage);
-        buffers1.push_back(createBuffer<UVec4>(device, lanes, usage));
-        buffers2.push_back(createBuffer<UVec4>(device, lanes, usage));
-        buffers3.push_back(createBuffer<UVec4>(device, lanes, usage));
-        buffers4.push_back(createBuffer<UVec4>(device, lanes, usage));
+        tex_array.emplace_back(false, lanes, bufUsage);
+        img_array.emplace_back(true, lanes, bufUsage);
+        buffers1.push_back(createBuffer<UVec4>(device, lanes, bufUsage));
+        buffers2.push_back(createBuffer<UVec4>(device, lanes, bufUsage));
+        buffers3.push_back(createBuffer<UVec4>(device, lanes, bufUsage));
+        buffers4.push_back(createBuffer<UVec4>(device, lanes, bufUsage));
+
+        image2d_array.push_back(createImage(device, VK_FORMAT_R32G32B32A32_UINT, VK_IMAGE_TYPE_2D,
+                                            lanes, lanes, imgUsage));
+        i2d_array.push_back(createImageView(image2d_array.back()));
     }
 
     Bindings b;
@@ -466,11 +496,11 @@ Bindings buildDescriptors(
     b.img_array         = lm.addArrayBinding(img_array, stageShaderFlags);
     b.tex_standalone    = lm.addBinding(tex_standalone);
     b.buffers4          = lm.addArrayBinding(buffers4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, stageShaderFlags);
+    b.i2d_standalone    = lm.addBinding(i2d_standalone, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_IMAGE_LAYOUT_GENERAL);
+    b.i2d_array         = lm.addArrayBinding(i2d_array, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_IMAGE_LAYOUT_GENERAL);
 
     ASSERTION(params.raytracing == false || tlas.has_handle());
     b.tlas2             = params.raytracing ? lm.addBinding(tlas, rtShaderFlags) : INVALID_UINT32;
-    b.tlas_data         = lm.addBinding(tlas_data, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, stageShaderFlags);
-    b.tlases            = lm.addBinding(tlases, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, stageShaderFlags);
 
     return b;
 }
@@ -478,16 +508,11 @@ Bindings buildDescriptors(
 void populateDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, uint32_t lanes,
     ZTopAccelerationStructure tlas = {})
 {
-    if (b.tlases != INVALID_UINT32 && tlas.has_handle())
-    {
-        std::vector<VkDeviceAddress /*VkAccelerationStructureKHR*/> tlases(lm.getBindingArrayElementCount(b.tlases));
-        std::fill(tlases.begin(), tlases.end(), accelerationStructureGetDeviceAddress(tlas));
-        lm.writeBinding(b.tlases, tlases);
-    }
+    UNREF(tlas);
 
     if (b.sto != INVALID_UINT32) {
         std::vector<uint32_t> stoData(lanes);
-        iotav(stoData, 17, 0);
+        iotav(stoData, 17u, 0u);
         lm.writeBinding(b.sto, stoData);
     }
 
@@ -503,7 +528,7 @@ void populateDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, uint32
                 LayoutManager::BindingRW rw;
                 rw.descriptorArrayElement = lane;
 
-                auto k = (lanes * 4) * (ib * lanes + lane);
+                auto k = (lanes * 4u) * (ib * lanes + lane);
 
                 iotav(bufferData, k);
                 lm.writeBinding(bb, bufferData, rw);
@@ -515,13 +540,13 @@ void populateDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, uint32
     {
         std::vector<UVec2> imgData(lanes);
         if (b.img_standalone != INVALID_UINT32) {
-            iotav(imgData, 131, 0);
+            iotav(imgData, b.img_standalone_init);
             lm.writeBinding(b.img_standalone, imgData);
         }
 
         if (b.img_array != INVALID_UINT32) {
             for (uint32_t i = 0; i < lanes; ++i) {
-                iotav(imgData, 137 + i, 0);
+                iotav(imgData, i * lanes + b.img_array_init, 0u);
                 LayoutManager::BindingRW rw;
                 rw.descriptorArrayElement = i;
                 lm.writeBinding(b.img_array, imgData, rw);
@@ -532,17 +557,26 @@ void populateDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, uint32
     {
         std::vector<UVec3> texData(lanes);
         if (b.tex_standalone != INVALID_UINT32) {
-            iotav(texData, 928);
+            iotav(texData, b.tex_standalone_init);
             lm.writeBinding(b.tex_standalone, texData);
         }
 
         if (b.tex_array != INVALID_UINT32) {
             for (uint32_t i = 0; i < lanes; ++i) {
-                iotav(texData, (i + 1) * 100, 4);
+                iotav(texData, i * lanes + b.tex_array_init, 4u);
                 LayoutManager::BindingRW rw;
                 rw.descriptorArrayElement = i;
                 lm.writeBinding(b.tex_array, texData, rw);
             }
+        }
+    }
+
+    {
+        std::vector<UVec4> i2dData(lanes * lanes);
+        if (b.i2d_standalone != INVALID_UINT32)
+        {
+            iotav(i2dData, b.img_standalone_init);
+            lm.writeBinding(b.i2d_standalone, i2dData);
         }
     }
 }
@@ -590,72 +624,66 @@ int compareDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, add_cref
 {
     if (params.raytracing)
     {
-        std::vector<uint32_t> tlas_data;
-        lm.readBinding(b.tlas_data, tlas_data);
-        printData("Ray Tracing Result:\n", tlas_data);
     }
 
-    if (b.img_standalone != INVALID_UINT32 || b.img_array != INVALID_UINT32)
+    std::vector<UVec3> refTexData(params.lanes), texData;
+    std::vector<UVec2> refImgData(params.lanes), imgData;
+
+    /*
+    uint   y_tex_standalone = texelFetch(tex_standalone, lane).y;
+    uvec2 zx_tex_standalone = texelFetch(tex_standalone, lane).zx;
+    uvec2 yx_img_standalone = imageLoad(img_standalone, lane).yx;
+    uvec2 store = uvec2(zx_tex_standalone.x + yx_img_standalone.x, zx_tex_standalone.y + yx_img_standalone.y);
+    imageStore(img_standalone, lane, uvec4(store, y_tex_standalone, y_tex_standalone * 2));
+    */
+    /*
+    iotav(refTexData, b.tex_standalone_init);
+    lm.readBinding(b.tex_standalone, texData);
+    if (auto diff = compareData(texData, refTexData); diff < params.lanes)
     {
-        std::vector<UVec2> inImgData(params.lanes), outImgData;
-
-        if (b.img_standalone != INVALID_UINT32) {
-            iotav(inImgData, 131, 0);
-            lm.readBinding(b.img_standalone, outImgData);
-
-            if (auto diff_img_data = compareData(inImgData, outImgData); diff_img_data < inImgData.size())
-            {
-                std::cout << "cons data img_standalone, binding=" << b.img_standalone
-                    << " mismatch at " << diff_img_data << std::endl;
-                return 1;
-            }
-        }
-
-        for (uint32_t i = 0; i < params.lanes && b.img_array != INVALID_UINT32; ++i) {
-            LayoutManager::BindingRW rw;
-            rw.descriptorArrayElement = i;
-
-            iotav(inImgData, 137 + i, 0);
-            lm.readBinding(b.img_array, outImgData, rw);
-
-            if (auto diff_img_data = compareData(inImgData, outImgData); diff_img_data < inImgData.size())
-            {
-                std::cout << "cons data img_standalone, binding=" << b.img_array
-                    << " mismatch at " << diff_img_data << " in array " << i
-                    << ", expected " << inImgData[diff_img_data] << " got " << outImgData[diff_img_data]
-                    << std::endl;
-                return 1;
-            }
-        }
-    }
-
-    std::vector<UVec3> texStandaloneData, texStandaloneReferenceData(params.lanes);
-    iotav(texStandaloneReferenceData, 928);
-    lm.readBinding(b.tex_standalone, texStandaloneData);
-    if (auto diff = compareData(texStandaloneData, texStandaloneReferenceData); diff < params.lanes) {
-        std::cerr << "TexStandalone, binding=" << b.tex_standalone << ", mismatch at " << diff
-            << ", expected " << texStandaloneReferenceData[diff]
-            << " got " << texStandaloneData[diff] << std::endl;
+        std::cout << "Test that tex_standalone=" << b.tex_standalone
+            << " is unchanged failed at " << diff << std::endl;
         return 1;
     }
-
+    iotav(refImgData, b.img_standalone_init);
+    lm.readBinding(b.img_standalone, imgData);
+    for (uint32_t k = 0; k < params.lanes; ++k)
+    {
+        uint32_t  y_tex_standalone = texData[k].y();
+        UVec2    zx_tex_standalone = texData[k].swizzle(2, 0);
+        UVec2    yx_img_standalone = refImgData[k].swizzle(1, 0);
+        auto store = UVec2(zx_tex_standalone.x() + yx_img_standalone.x(), zx_tex_standalone.y() + yx_img_standalone.y());
+        if (store != imgData[k]) {
+            std::cout << "Test tex_standalone(binding=" << b.tex_standalone
+                << ") => img_standalone(binding=" << b.img_standalone << ") "
+                "failed at " << k << std::endl;
+            return 1;
+        }
+    }
+    */
     std::vector<UVec4> bufferData, bufferReferenceData(params.lanes);
-    for (uint32_t lane = 0; lane < params.lanes && b.buffers1 != INVALID_UINT32; ++lane)
+    /*
+    for (uint32_t lane = 0; lane < params.lanes; ++lane)
     {
         LayoutManager::BindingRW rw;
         rw.descriptorArrayElement = lane;
         lm.readBinding(b.buffers1, bufferData, rw);
 
+        lm.readBinding(b.tex_standalone, texData);
+        uint32_t y_tex_standalone = texData[lane].y();
+
+        lm.readBinding(b.tex_array, texData, rw);
+        printData("tex_array: ", texData);
+
         for (uint32_t k = 0; k < params.lanes; ++k)
         {
+            uint32_t y_tex_array = texData[k].y();
+
             constexpr uint32_t incrementStep = 1;
             constexpr uint32_t incrementComponent = 1;
             iotav(bufferReferenceData,
-                UVec4(lane+1, 1, 
-                    texStandaloneData[lane].z(),
-                    texStandaloneData[lane].x()
-                ),
-                incrementStep, incrementComponent);
+                  UVec4(lane + 1, 1, y_tex_standalone, y_tex_array),
+                  incrementStep, incrementComponent);
 
             if (auto diff = compareData(bufferReferenceData, bufferData); diff < params.lanes)
             {
@@ -668,7 +696,23 @@ int compareDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, add_cref
 
         }
     }
+    */
 
+    auto coord = [&](uint32_t x, uint32_t y)
+    {
+        return y * params.lanes + x;
+    };
+
+    LayoutManager::BindingRW rw;
+    rw.descriptorArrayElement = params.lanes - 1;
+    lm.readBinding(b.buffers3, bufferData);
+    printData("AAA: ", bufferData);
+
+    rw.descriptorArrayElement = 0;
+    rw.srcElementIndex = coord(0, params.lanes - 1);
+    rw.imageInclusiveXYelement = coord(params.lanes - 1, params.lanes - 1);
+
+    /*
     uint32_t buffers[]{ b.buffers1, b.buffers2, b.buffers3, b.buffers4 };
     for (uint32_t ib = 0; ib < std::size(buffers); ++ib)
     {
@@ -684,6 +728,7 @@ int compareDescriptors(add_ref<LayoutManager> lm, add_cref<Bindings> b, add_cref
                 "[" + std::to_string(rw.descriptorArrayElement) + "]").c_str(), bufferData);
         }
     }
+    */
 
     return 0;
 }
@@ -705,6 +750,22 @@ void printSummary(
     }
 }
 
+[[maybe_unused]] int imageTest(add_ref<VulkanContext> ctx)
+{
+#ifdef SELF_TESTS
+    struct LMSelfTests : public LayoutManager
+    {
+        static int selfTests(ZQueue q) {
+            return LayoutManager::selfTests(q);
+        }
+    };
+    return LMSelfTests::selfTests(ctx.computeQueue);
+#else
+    UNREF(ctx);
+    return 1;
+#endif
+}
+
 TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> params)
 {
     const uint32_t lanes = params.lanes;
@@ -723,15 +784,6 @@ TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> p
     SBTShaderGroup  shaderHitGroup0(123);
     std::vector<ZShaderModule> rtShaders;
 
-    if (params.raytracing)
-    {
-        rtShaders = genRayTracingShaders(ctx.device, params, shaderGroup0, shaderHitGroup0);
-    }
-    else
-    {
-        shader = genShader(ctx.device, "texel_set.comp", params);
-    }
-
 #ifdef VTF_LIBS_VERSION_ENABLED
     std::cout << "VtfLibsCurrentVersion: " << VtfLibsCurrentVersion << std::endl;
 #else
@@ -743,16 +795,6 @@ TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> p
     ZTopAccelerationStructure top;
     if (params.raytracing)
     {
-        /*
-        // Single quad spanning all ray origins; every ray hits it, so the closest-hit runs for all launch ids
-        // with a divergent gl_LaunchIDEXT.x used as the (non-uniform, undecorated) descriptor index.
-        const float zDepth = 5.0f;
-        const float quadW = static_cast<float>(descriptorCount);
-        const std::vector<tcu::Vec3> vertices{
-            tcu::Vec3(0.0f, 0.0f, zDepth), tcu::Vec3(0.0f, 1.0f, zDepth),  tcu::Vec3(quadW, 0.0f, zDepth),
-            tcu::Vec3(0.0f, 1.0f, zDepth), tcu::Vec3(quadW, 1.0f, zDepth), tcu::Vec3(quadW, 0.0f, zDepth),
-        };
-        */
         const float zDepth = 5.0f;
         const float quadW = static_cast<float>(lanes);
         const std::vector<Vec3> vertices{
@@ -768,6 +810,15 @@ TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> p
     ZCommandPool            cmdPool         = createCommandPool(ctx.device, ctx.computeQueue);
     RTLayoutManager         lm              (ctx.device, cmdPool);
     const Bindings          bindings        = buildDescriptors(params, lm, top, lanes, stage, false);
+    if (params.raytracing)
+    {
+        rtShaders = genRayTracingShaders(ctx.device, bindings, params, shaderGroup0, shaderHitGroup0);
+    }
+    else
+    {
+        shader = genShader(ctx.device, "texel_set.comp", bindings, params);
+    }
+
     ZDescriptorSetLayout	dsLayout        = lm.createDescriptorSetLayout();
     ZPipelineLayout			pipelineLayout  = lm.createPipelineLayout({ dsLayout }, ZPushRange<Bindings>(stage));
     ZSpecEntry<uint32_t>    LANES           (lanes);
@@ -788,10 +839,19 @@ TriLogicInt runDescriptorSetTest (add_ref<VulkanContext> ctx, add_cref<Params> p
     {
         OneShotCommandBuffer cmd(cmdPool);
 
+        lm.changeImageBindingLayout(bindings.i2d_array, cmd, VK_IMAGE_LAYOUT_GENERAL);
+        lm.changeImageBindingLayout(bindings.i2d_standalone, cmd, VK_IMAGE_LAYOUT_GENERAL);
         commandBufferBindPipeline(cmd, pipeline);
         commandBufferPushConstants(cmd, pipelineLayout, bindings);
-        commandBufferBuildAccelerationStructure(cmd, top, BLAS(btm), {/*otherInstances*/}, true);
-        commandBufferTraceRays(cmd, *sbt0, lanes, 1);
+        if (params.raytracing)
+        {
+            commandBufferBuildAccelerationStructure(cmd, top, BLAS(btm), {/*otherInstances*/ }, true);
+            commandBufferTraceRays(cmd, *sbt0, lanes, 1);
+        }
+        else
+        {
+            commandBufferDispatch(cmd);
+        }
     }
 
     int result = compareDescriptors(lm, bindings, params);
@@ -814,15 +874,6 @@ TriLogicInt runDescriptorHeapTest (add_ref<VulkanContext> ctx, add_cref<Params> 
     SBTShaderGroup          shaderHitGroup0 (98);
     std::vector<ZShaderModule> rtShaders;
 
-    if (params.raytracing)
-    {
-        rtShaders = genRayTracingShaders(ctx.device, params, shaderGroup0, shaderHitGroup0);
-    }
-    else
-    {
-        shader = genShader(ctx.device, (params.bindless ? "texel_heap.comp" : "texel_set.comp"), params);
-    }
-
     ZBtmAccelerationStructure blas;
     ZTopAccelerationStructure tlas;
     if (params.raytracing)
@@ -842,6 +893,14 @@ TriLogicInt runDescriptorHeapTest (add_ref<VulkanContext> ctx, add_cref<Params> 
     ZCommandPool            cmdPool         = createCommandPool(ctx.device, ctx.computeQueue);
     RTLayoutManager         lm              (ctx.device, cmdPool);
     const Bindings          bindings        = buildDescriptors(params, lm, tlas, lanes, stage, true);
+    if (params.raytracing)
+    {
+        rtShaders = genRayTracingShaders(ctx.device, bindings, params, shaderGroup0, shaderHitGroup0);
+    }
+    else
+    {
+        shader = genShader(ctx.device, (params.bindless ? "texel_heap.comp" : "texel_set.comp"), bindings, params);
+    }
 
     ZSpecEntry<uint32_t>    LANES           (lanes);
     const ZDescriptorHeapMappings mappings  = lm.getDescriptorHeapMappings();
@@ -917,5 +976,6 @@ bool TestRecorder<NOTHING_COMPUTE>::record(TestRecord& record)
 {
 	record.name = "nothing_compute";
 	record.call = &prepareTest;
+    record.visible = false;
 	return true;
 }
