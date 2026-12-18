@@ -231,7 +231,7 @@ int parseParams (
 
 	if (cmd.consumeOptions(compilerIndex, options, sink, allTestNames) > 0)
 	{
-		globalAppFlags.compilerIndex = fromText(sink.back(), 0u, status);
+        globalAppFlags.compilerIndex = fromText(sink.back(), int32_t(0), status);
 		if (!status)
 		{
 			std::cout << "WARNING: Unable to parse compiler index, default 0 value will be used" << std::endl;

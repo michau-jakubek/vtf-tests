@@ -399,7 +399,7 @@ void copyByStaging(const std::vector<X>& src, ZBuffer dst, uint32_t startIndex, 
 
 	ZDevice device = dst.getParam<ZDevice>();
 	add_cref<ZDeviceInterface> di = device.getInterface();
-	ZBuffer staging = createBuffer<X>(device, elemsPerChunk);
+    ZBuffer staging = createBuffer<X>(device, elemsPerChunk, ZBufferUsageStorageFlags);
 	ZBufferMemoryBarrier host(staging, VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
 
 	for (uint32_t chunk = 0u, srcIndex = 0u; chunk < numChunks; ++chunk, srcIndex += elemsPerChunk)

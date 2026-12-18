@@ -1,0 +1,37 @@
+   Rozszerzony plik pomocy do testów `multi_gemm` w języku Polskim
+=====================================================================
+
+--layout-test:
+
+  Opcja ta włącza testy layoutu dla wczytywania i zapisywania macierzy
+  `coopMatLoad`|`coopMatStore` z parametrem odpowiadającym za kolejność
+  czytania lub zapisywania danych z i do macierzy z podanych buforów.
+  Są nimi `gl_CooperativeMatrixLayoutRowMajor` typu `int` o wartości 0
+  oraz `gl_CooperativeMatrixLayoutColumnMajor` typu `int` o wartości 1.
+  W dalszej części tego tekstu wymienione układy będą opisywane jako
+  odwrotne do siebie lub przeciwne oraz skrótowo, row lub col -major.
+  Macierz Result będzie skrótowo nazywana macierzą R.
+
+  Macierze A, B i C traktowane są jako kafelki większych macierzy o
+  rozmiarach odpowiedznio A'(tiles_m x tiles_k), B'(tiles_k x tiles_n)
+  oraz C'(tiles_m x tiles_n). Domyślną wartością dla wszystkich kafelków
+  jest 1. Można manipulowac ich rozmiarami poprzez `-tiles_* N`.
+  Podczas gdykKafelki macierzy A, B i C są odrębnymi tablicami buforów,
+  macierz R jest pojedynczym buforem o rozmiarze (tiles_m * tiles_n).
+
+  W tym trybie macierz A zostanie załadowana w układzie określonym przez
+  parametr --layout i zapisana w odwrotnym. Macierz B, przeciwnie.
+  Mależy przy tym pamiętać, że macierze A(MxK) i B(KxN) będą czytane lub
+  zapisywane przez szader z szerokością wiersza równą M dla macierzy A i
+  K dla macierzy B dla układu col-major.
+
+  Macierz C będzie wczytana i zapisana w macierzy R w układzie --layout.
+  W zależności od układu, macierz C jest zapisywana w wirtualnym kafelku
+  pod indeksem (m,n) dla row-major i (n,m) dla col-major. Okazuje się,
+  że takie mapowanie kafelków powoduje transpozycję macierzy. Macierze
+  jednak cały czas pozostają w swoich rozmiarach, więc nie jest to
+  transpozycja w sensie matematycznym, gdzie "A^T * B^T = (B*A)^T", lecz
+  w sensie rozlokowania danych w pamięci buforów GPU. Odwrócenie danych
+  na CPU zgodnie z regułami transpozycji macierzy pozwala na odtworzenie
+  macierzy do ich oryginalnych rozmiarów.
+

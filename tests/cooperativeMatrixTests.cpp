@@ -3,6 +3,7 @@
 #include "vtfStructUtils.hpp"
 #include "vtfBacktrace.hpp"
 #include "vtfProgramCollection.hpp"
+#include "vtfCooperativeMatrixUtils.hpp"
 #include "vtfDSBMgr.hpp"
 #include "vtfZCommandBuffer.hpp"
 #include "vtfZPipeline.hpp"
@@ -34,71 +35,6 @@ OptionParser<CoopParams> CoopParams::getParser()
 		"Force add SaturatingAccumulation to OpCooperativeMatrixMulAddKHR, "
 		"even if it doesn't exist in processed configuration", { false }, flags);
 	return parser;
-}
-const char* VkComponentTypeToString(VkComponentTypeKHR type) {
-	static std::pair<VkComponentTypeKHR, const char*> names[]
-	{
-		{ VK_COMPONENT_TYPE_FLOAT16_KHR,        STRINGIZE(FLOAT16_KHR) },
-		{ VK_COMPONENT_TYPE_FLOAT32_KHR,        STRINGIZE(FLOAT32_KHR) },
-		{ VK_COMPONENT_TYPE_FLOAT64_KHR,        STRINGIZE(FLOAT64_KHR) },
-		{ VK_COMPONENT_TYPE_SINT8_KHR,          STRINGIZE(SINT8_KHR) },
-		{ VK_COMPONENT_TYPE_SINT16_KHR,         STRINGIZE(SINT16_KHR) },
-		{ VK_COMPONENT_TYPE_SINT32_KHR,         STRINGIZE(SINT32_KHR) },
-		{ VK_COMPONENT_TYPE_SINT64_KHR,         STRINGIZE(SINT64_KHR) },
-		{ VK_COMPONENT_TYPE_UINT8_KHR,          STRINGIZE(UINT8_KHR) },
-		{ VK_COMPONENT_TYPE_UINT16_KHR,         STRINGIZE(UINT16_KHR) },
-		{ VK_COMPONENT_TYPE_UINT32_KHR,         STRINGIZE(UINT32_KHR) },
-		{ VK_COMPONENT_TYPE_UINT64_KHR,         STRINGIZE(UINT64_KHR) },
-		{ VK_COMPONENT_TYPE_BFLOAT16_KHR,       STRINGIZE(BFLOAT16_KHR) },
-		{ VK_COMPONENT_TYPE_SINT8_PACKED_NV,    STRINGIZE(SINT8_PACKED_NV) },
-		{ VK_COMPONENT_TYPE_UINT8_PACKED_NV,    STRINGIZE(UINT8_PACKED_NV) },
-		{ VK_COMPONENT_TYPE_FLOAT_E4M3_NV,      STRINGIZE(FLOAT_E4M3_NV) },
-		{ VK_COMPONENT_TYPE_FLOAT_E5M2_NV,      STRINGIZE(FLOAT_E5M2_NV) },
-	};
-	for (const auto& n : names)
-	{
-		if (n.first == type)
-			return n.second;
-	}
-	return "unknown";
-}
-const char* VkScopeToString(VkScopeKHR scope)
-{
-	static std::pair<VkScopeKHR, const char*> scopes[]
-	{
-		{ VK_SCOPE_DEVICE_KHR,          STRINGIZE(DEVICE_KHR) },
-		{ VK_SCOPE_WORKGROUP_KHR,       STRINGIZE(WORKGROUP_KHR) },
-		{ VK_SCOPE_SUBGROUP_KHR,        STRINGIZE(SUBGROUP_KHR) },
-		{ VK_SCOPE_QUEUE_FAMILY_KHR,    STRINGIZE(QUEUE_FAMILY_KHR) },
-	};
-	for (const auto& s : scopes)
-	{
-		if (s.first == scope)
-			return s.second;
-	}
-	return "unknown";
-}
-void printVkCooperativeMatrixPropertiesKHR(
-	add_cref<VkCooperativeMatrixPropertiesKHR> p,
-	uint32_t index, add_ref<std::ostream> str)
-{
-	str << index << ":  ABCR: ";
-	str << VkComponentTypeToString(p.AType) << ", ";
-	str << VkComponentTypeToString(p.BType) << ", ";
-	str << VkComponentTypeToString(p.CType) << ", ";
-	str << VkComponentTypeToString(p.ResultType) << ", ";
-	str << VkScopeToString(p.scope) << ' ';
-	str << "MKN: " << p.MSize << ',' << p.KSize << ',' << p.NSize;
-}
-
-bool anyComponentOf(add_cref<VkCooperativeMatrixPropertiesKHR> conf, std::initializer_list<VkComponentTypeKHR> list)
-{
-	for (const auto c : list)
-	{
-		if (conf.AType == c || conf.BType == c || conf.CType == c || conf.ResultType == c)
-			return true;
-	}
-	return false;
 }
 
 bool CoopParams::selectMatrixProperties(ZInstance instance, ZPhysicalDevice physicalDevice, add_ref<std::ostream> str)
@@ -194,7 +130,7 @@ TriLogicInt prepareTests(add_cref<TestRecord> record, add_ref<CommandLine> cmdLi
 		uint32_t index = 0u;
 		for (add_cref<VkCooperativeMatrixPropertiesKHR> conf : params.confs)
 		{
-			printVkCooperativeMatrixPropertiesKHR(conf, index++, std::cout);
+            vtf::printVkCooperativeMatrixPropertiesKHR(conf, std::cout, {}, index++);
 			std::cout << std::endl;
 		}
 		return {};
